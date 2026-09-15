@@ -8,7 +8,6 @@ import me.roundaround.trove.event.ScreenInput;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
-import org.lwjgl.glfw.GLFW;
 
 public class KeyMappings {
   public static KeyMapping openMenu;
@@ -19,8 +18,8 @@ public class KeyMappings {
   public static void register() {
     openMenu = KeyBindings.register(new KeyMapping(
         "custompaintings.key.openMainMenu",
-        InputConstants.Type.KEYSYM,
-        GLFW.GLFW_KEY_U,
+        InputConstants.Type.KEYBOARD,
+        InputConstants.KEY_U,
         KeyMapping.Category.MISC
     ));
 

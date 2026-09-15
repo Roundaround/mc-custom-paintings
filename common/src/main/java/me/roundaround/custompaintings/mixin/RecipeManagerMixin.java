@@ -1,10 +1,14 @@
 package me.roundaround.custompaintings.mixin;
 
+import net.minecraft.core.HolderOwner;
+import net.minecraft.core.Holder;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import me.roundaround.custompaintings.config.CustomPaintingsPerWorldConfig;
 import me.roundaround.custompaintings.entity.decoration.painting.PaintingData;
 import me.roundaround.custompaintings.server.registry.ServerPaintingRegistry;
+import me.roundaround.custompaintings.server.registry.SyntheticRecipeLookup;
 import me.roundaround.trove.config.option.BooleanConfigOption;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentPatch;
@@ -18,9 +22,7 @@ import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.crafting.*;
-import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.ArrayList;
@@ -28,19 +30,20 @@ import java.util.HashSet;
 
 @Mixin(RecipeManager.class)
 public abstract class RecipeManagerMixin {
-  @Shadow
-  @Final
-  private HolderLookup.Provider registries;
-
+  // 26.3: recipes are a reloadable registry and RecipeManager builds its RecipeMap straight from the
+  // registry lookup in its constructor. Wrap that build with a lookup that also lists the synthetic
+  // stonecutter recipes, so they land in byType/byKey like data-pack recipes do.
   @WrapOperation(
-      method = "prepare(Lnet/minecraft/server/packs/resources/ResourceManager;" +
-               "Lnet/minecraft/util/profiling/ProfilerFiller;)Lnet/minecraft/world/item/crafting/RecipeMap;", at = @At(
+      method = "<init>", at = @At(
       value = "INVOKE",
-      target = "Lnet/minecraft/world/item/crafting/RecipeMap;create(Ljava/lang/Iterable;)" +
+      target = "Lnet/minecraft/world/item/crafting/RecipeMap;create(Lnet/minecraft/core/HolderLookup;)" +
                "Lnet/minecraft/world/item/crafting/RecipeMap;"
   )
   )
-  private RecipeMap appendPreparedRecipes(Iterable<RecipeHolder<?>> recipes, Operation<RecipeMap> original) {
+  @SuppressWarnings("unchecked")
+  private RecipeMap appendPreparedRecipes(
+      HolderLookup<Recipe<?>> recipes, Operation<RecipeMap> original, @Local(argsOnly = true) HolderLookup.Provider registries
+  ) {
     CustomPaintingsPerWorldConfig config = CustomPaintingsPerWorldConfig.getInstance();
     BooleanConfigOption customOption = config.pickPaintingWithStoneCutter;
     BooleanConfigOption vanillaOption = config.pickVanillaPaintingWithStoneCutter;
@@ -49,11 +52,11 @@ public abstract class RecipeManagerMixin {
     if (!addCustom && !addVanilla) {
       return original.call(recipes);
     }
+    HolderOwner<Recipe<?>> owner = recipes instanceof HolderOwner<?> ? (HolderOwner<Recipe<?>>) recipes : new HolderOwner<>() {};
 
     Ingredient ingredient = Ingredient.of(Items.PAINTING);
 
-    ArrayList<RecipeHolder<?>> expanded = new ArrayList<>();
-    recipes.forEach(expanded::add);
+    ArrayList<Holder.Reference<Recipe<?>>> extra = new ArrayList<>();
 
     HashSet<Identifier> added = new HashSet<>();
 
@@ -74,7 +77,8 @@ public abstract class RecipeManagerMixin {
               .build();
           ItemStackTemplate template = new ItemStackTemplate(Items.PAINTING, patch);
 
-          expanded.add(new RecipeHolder<>(
+          extra.add(new SyntheticRecipeLookup.SyntheticRecipe(
+              owner,
               ResourceKey.create(Registries.RECIPE, id),
               new StonecutterRecipe(new Recipe.CommonInfo(true), ingredient, template)
           ));
@@ -83,8 +87,8 @@ public abstract class RecipeManagerMixin {
       });
     }
 
-    if (addVanilla && this.registries != null) {
-      this.registries.lookup(Registries.PAINTING_VARIANT).ifPresent((variantLookup) -> {
+    if (addVanilla) {
+      registries.lookup(Registries.PAINTING_VARIANT).ifPresent((variantLookup) -> {
         variantLookup.listElements().forEach((entry) -> {
           PaintingVariant variant = entry.value();
           Identifier id = variant.assetId();
@@ -97,7 +101,8 @@ public abstract class RecipeManagerMixin {
               .build();
           ItemStackTemplate template = new ItemStackTemplate(Items.PAINTING, patch);
 
-          expanded.add(new RecipeHolder<>(
+          extra.add(new SyntheticRecipeLookup.SyntheticRecipe(
+              owner,
               ResourceKey.create(Registries.RECIPE, id),
               new StonecutterRecipe(new Recipe.CommonInfo(true), ingredient, template)
           ));
@@ -106,6 +111,9 @@ public abstract class RecipeManagerMixin {
       });
     }
 
-    return original.call(expanded);
+    if (extra.isEmpty()) {
+      return original.call(recipes);
+    }
+    return original.call(new SyntheticRecipeLookup(recipes, extra));
   }
 }

@@ -29,7 +29,6 @@ import net.minecraft.client.resources.model.UnbakedModel;
 import net.minecraft.client.resources.model.cuboid.CuboidModel;
 import net.minecraft.client.resources.model.cuboid.ItemModelGenerator;
 import net.minecraft.client.resources.model.cuboid.MissingCuboidModel;
-import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.client.resources.model.sprite.MaterialBaker;
 import net.minecraft.client.resources.model.sprite.SpriteGetter;
 import net.minecraft.client.resources.model.sprite.SpriteId;
@@ -74,6 +73,7 @@ public final class ItemManager {
   private final HashSet<CustomId> usesVanilla = new HashSet<>();
   private final ArrayList<PaintingData> paintings = new ArrayList<>();
   private final SpriteGetterImpl spriteGetter = new SpriteGetterImpl();
+  private SpriteLoader.Preparations preparations;
 
   private boolean atlasInitialized = false;
   private Function<CustomId, Image> baseImageSupplier = ItemManager::emptyBaseImageSupplier;
@@ -223,11 +223,12 @@ public final class ItemManager {
 
     this.saveCacheData(data);
 
-    this.atlas.upload(((SpriteLoaderAccessor) SpriteLoader.create(this.atlas)).invokeStitch(
+    this.preparations = ((SpriteLoaderAccessor) SpriteLoader.create(this.atlas)).invokeStitch(
         sprites,
         0,
         Util.backgroundExecutor()
-    ));
+    );
+    this.atlas.upload(this.preparations);
     this.spriteIds.clear();
     this.spriteIds.addAll(sprites.stream().map(SpriteContents::name).map(CustomId::from).toList());
 
@@ -304,7 +305,9 @@ public final class ItemManager {
     Map<Identifier, ResolvedModel> simpleModels = collector.resolve();
 
     ItemModelBaker baker = new ItemModelBaker(itemAssets, simpleModels, missingModel);
-    Map<Identifier, ItemModel> bakedModels = baker.bake(new MaterialBakerImpl(), this.spriteGetter);
+    // 26.3's MaterialBaker is a plain class over two atlases; both slots point at the painting atlas.
+    Map<Identifier, ItemModel> bakedModels =
+        baker.bake(new MaterialBaker(this.preparations, this.preparations), this.spriteGetter);
 
     ModelManagerAccessor accessor = (ModelManagerAccessor) this.client.getModelManager();
     HashMap<Identifier, ItemModel> itemModels = new HashMap<>(accessor.getBakedItemStackModels());
@@ -750,17 +753,6 @@ public final class ItemManager {
   }
 
   private record GeneratedImage(CustomId paintingId, String baseHash, Image image) {
-  }
-
-  private class MaterialBakerImpl extends MaterialBaker {
-    MaterialBakerImpl() {
-      super(ItemManager.this.getMissingSprite());
-    }
-
-    @Override
-    protected Material.Baked bake(Material material) {
-      return new Material.Baked(ItemManager.this.getSprite(material.sprite()), material.forceTranslucent());
-    }
   }
 
   private class SpriteGetterImpl implements SpriteGetter {

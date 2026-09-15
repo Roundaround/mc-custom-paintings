@@ -71,7 +71,7 @@ public abstract class EntityRendererMixin {
     Font textRenderer = this.getFont();
 
     matrices.pushPose();
-    matrices.mulPose(Axis.YP.rotationDegrees(180f - state.direction.toYRot()));
+    matrices.rotateDegrees(Axis.YP, 180f - state.direction.toYRot());
     matrices.translate(0f, -data.height() / 2f, -0.125f);
     matrices.scale(-0.025f, -0.025f, 0.025f);
 

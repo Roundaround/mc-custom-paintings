@@ -1,5 +1,7 @@
 package me.roundaround.custompaintings.client.gui.screen;
 
+import com.mojang.blaze3d.Blaze3D;
+import com.mojang.blaze3d.platform.InputConstants;
 import me.roundaround.custompaintings.CustomPaintingsMod;
 import me.roundaround.custompaintings.client.gui.widget.LoadingButtonWidget;
 import me.roundaround.custompaintings.client.gui.widget.SpriteWidget;
@@ -313,7 +315,7 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
 
     Path path = PathAccessor.get().getPerWorldModDir(Constants.MOD_ID);
     this.ensurePacksDirExists(path);
-    Util.getPlatform().openUri(path.toUri());
+    Blaze3D.openUri(path.toUri());
   }
 
   private void ensurePacksDirExists(Path path) {
@@ -558,7 +560,7 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
 
           @Override
           protected boolean isValidClickButton(MouseButtonInfo input) {
-            return input.button() == 0;
+            return input.button() == InputConstants.MOUSE_BUTTON_LEFT;
           }
         });
       }

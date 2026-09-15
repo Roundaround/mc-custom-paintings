@@ -11,6 +11,8 @@ import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.resources.Identifier;
 
 import java.io.InputStream;
+import java.util.List;
+import java.util.stream.Stream;
 
 public class VanillaIconSprite {
   public static SpriteContents create(Minecraft client, Identifier spriteId, String profileId) {
@@ -19,20 +21,31 @@ public class VanillaIconSprite {
       return MissingTextureAtlasSprite.create();
     }
 
-    try (PackResources resourcePack = profile.open()) {
-      IoSupplier<InputStream> inputSupplier = resourcePack.getRootResource("pack.png");
-      if (inputSupplier == null) {
-        return MissingTextureAtlasSprite.create();
-      }
-
-      try (InputStream inputStream = inputSupplier.get()) {
-        NativeImage nativeImage = NativeImage.read(inputStream);
-        int width = nativeImage.getWidth();
-        int height = nativeImage.getHeight();
-        return new SpriteContents(spriteId, new FrameSize(width, height), nativeImage);
-      }
+    // 26.3: a pack can open to several resource sets; the icon lives in whichever carries pack.png.
+    List<PackResources> resourcePacks;
+    try (Stream<PackResources> opened = profile.open()) {
+      resourcePacks = opened.toList();
     } catch (Exception e) {
       return MissingTextureAtlasSprite.create();
+    }
+    try {
+      for (PackResources resourcePack : resourcePacks) {
+        IoSupplier<InputStream> inputSupplier = resourcePack.getRootResource("pack.png");
+        if (inputSupplier == null) {
+          continue;
+        }
+        try (InputStream inputStream = inputSupplier.get()) {
+          NativeImage nativeImage = NativeImage.read(inputStream);
+          int width = nativeImage.getWidth();
+          int height = nativeImage.getHeight();
+          return new SpriteContents(spriteId, new FrameSize(width, height), nativeImage);
+        }
+      }
+      return MissingTextureAtlasSprite.create();
+    } catch (Exception e) {
+      return MissingTextureAtlasSprite.create();
+    } finally {
+      resourcePacks.forEach(PackResources::close);
     }
   }
 }

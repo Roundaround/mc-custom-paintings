@@ -1,5 +1,6 @@
 package me.roundaround.custompaintings.mixin;
 
+import net.minecraft.core.Direction;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.mojang.blaze3d.platform.Transparency;
 import me.roundaround.custompaintings.client.registry.ItemManager;
@@ -23,7 +24,7 @@ public abstract class BlockModelWrapperMixin {
       final Material.Baked material,
       final Transparency transparency,
       final int tintIndex,
-      final boolean shade,
+      final Direction shadeDirectionOverride,
       final int lightEmission
   ) {
     TextureAtlasSprite sprite = material.sprite();
@@ -32,15 +33,19 @@ public abstract class BlockModelWrapperMixin {
       return original;
     }
 
+    // 26.3 carries glint render types alongside; keep vanilla's item-sheet glints, swap only the base
+    // item render type onto the painting atlas.
     RenderType itemRenderType = transparency.hasTranslucent() ?
-        RenderTypes.entityTranslucentCullItemTarget(atlasId) :
+        RenderTypes.entityTranslucentCull(atlasId) :
         RenderTypes.entityCutoutCull(atlasId);
     return new BakedQuad.MaterialInfo(
         sprite,
         ChunkSectionLayer.byTransparency(transparency),
         itemRenderType,
+        original.itemGlintRenderType(),
+        original.itemGlintSpecialRenderType(),
         tintIndex,
-        shade,
+        shadeDirectionOverride,
         lightEmission
     );
   }

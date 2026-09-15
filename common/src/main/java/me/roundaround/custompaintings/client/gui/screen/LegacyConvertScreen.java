@@ -1,5 +1,6 @@
 package me.roundaround.custompaintings.client.gui.screen;
 
+import com.mojang.blaze3d.Blaze3D;
 import me.roundaround.custompaintings.CustomPaintingsMod;
 import me.roundaround.custompaintings.client.gui.widget.LoadingButtonWidget;
 import me.roundaround.custompaintings.client.gui.widget.SpriteWidget;
@@ -163,7 +164,7 @@ public class LegacyConvertScreen extends Screen {
 
   private void openOutDir(Button button) {
     if (this.outDir != null) {
-      Util.getPlatform().openUri(this.outDir.toUri());
+      Blaze3D.openUri(this.outDir.toUri());
     }
   }
 
@@ -429,7 +430,7 @@ public class LegacyConvertScreen extends Screen {
               if (this.outPath == null) {
                 return;
               }
-              Util.getPlatform().openUri(this.outPath.getParent().toUri());
+              Blaze3D.openUri(this.outPath.getParent().toUri());
             })
             .build());
         if (status == Status.NONE) {

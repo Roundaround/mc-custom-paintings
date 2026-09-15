@@ -1,5 +1,6 @@
 package me.roundaround.custompaintings.client.gui.screen.set;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import me.roundaround.custompaintings.client.gui.PaintingEditState;
 import me.roundaround.custompaintings.client.gui.widget.PaintingListWidget;
 import me.roundaround.custompaintings.client.gui.widget.PaintingSpriteWidget;
@@ -23,7 +24,6 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.Component;
 import net.minecraft.ChatFormatting;
 import com.mojang.math.Divisor;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 import java.util.Objects;
@@ -190,7 +190,7 @@ public class PaintingSelectScreen extends BaseSetPaintingScreen implements Paint
   @Override
   public boolean keyPressed(KeyEvent input) {
     switch (input.input()) {
-      case GLFW.GLFW_KEY_LEFT -> {
+      case InputConstants.KEY_LEFT -> {
         if (!this.state.hasPaintingsToIterate() || !input.hasControlDown()) {
           break;
         }
@@ -198,7 +198,7 @@ public class PaintingSelectScreen extends BaseSetPaintingScreen implements Paint
         this.state.setPreviousPainting();
         return true;
       }
-      case GLFW.GLFW_KEY_RIGHT -> {
+      case InputConstants.KEY_RIGHT -> {
         if (!this.state.hasPaintingsToIterate() || !input.hasControlDown()) {
           break;
         }
@@ -206,12 +206,12 @@ public class PaintingSelectScreen extends BaseSetPaintingScreen implements Paint
         this.state.setNextPainting();
         return true;
       }
-      case GLFW.GLFW_KEY_ESCAPE -> {
+      case InputConstants.KEY_ESCAPE -> {
         // TODO: Come up with a way to let escape close the screen but still make it easy to go back to group select
         this.navigate(new PackSelectScreen(this.state));
         return true;
       }
-      case GLFW.GLFW_KEY_F -> {
+      case InputConstants.KEY_F -> {
         if (input.hasControlDown()) {
           if (input.hasShiftDown()) {
             this.navigate(new FiltersScreen(this.state));
