@@ -82,6 +82,9 @@ public final class PackReader {
     Pack pack = isLegacy
         ? readLegacyPack(accessor, customPaintingsJsonPath)
         : readPack(accessor, customPaintingsJsonPath);
+    if (pack == null) {
+      return null;
+    }
 
     return new Metadata(
         accessor.getPath(),
