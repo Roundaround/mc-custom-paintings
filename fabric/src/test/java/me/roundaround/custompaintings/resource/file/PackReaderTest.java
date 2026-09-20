@@ -154,27 +154,23 @@ public class PackReaderTest extends BaseMinecraftTest {
   }
 
   @Test
-  void packIsNullWhenNoPaintings(@TempDir Path dir) throws IOException {
+  void metadataIsNullWhenNoPaintings(@TempDir Path dir) throws IOException {
     Path pack = TestPacks.builder()
         .file("custompaintings.json", """
             { "format": 1, "id": "mypack", "name": "My Pack", "paintings": [] }
             """)
         .writeDirectory(dir.resolve("empty"));
 
-    Metadata metadata = PackReader.readMetadata(pack);
-    assertNotNull(metadata, "metadata is still produced");
-    assertNull(metadata.pack(), "but a pack with no paintings is rejected to a null pack");
+    assertNull(PackReader.readMetadata(pack), "a pack with no paintings is skipped entirely");
   }
 
   @Test
-  void packIsNullWhenJsonMalformed(@TempDir Path dir) throws IOException {
+  void metadataIsNullWhenJsonMalformed(@TempDir Path dir) throws IOException {
     Path pack = TestPacks.builder()
         .file("custompaintings.json", "{ this is not valid json ")
         .writeDirectory(dir.resolve("broken"));
 
-    Metadata metadata = PackReader.readMetadata(pack);
-    assertNotNull(metadata);
-    assertNull(metadata.pack());
+    assertNull(PackReader.readMetadata(pack));
   }
 
   @Test
