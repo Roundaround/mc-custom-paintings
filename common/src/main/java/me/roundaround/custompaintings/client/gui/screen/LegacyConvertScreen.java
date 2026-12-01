@@ -145,16 +145,16 @@ public class LegacyConvertScreen extends Screen {
 
     entry.markLoading();
     LegacyPackConverter.getInstance().convertPack(meta, path).orTimeout(30, TimeUnit.SECONDS).whenCompleteAsync(
-        (converted, exception) -> {
+        (result, exception) -> {
           ConvertState state;
-          if (converted == null || !converted || exception != null) {
+          if (result == null || !result.success() || exception != null) {
             // TODO: Include error message to show as a tooltip
             if (exception != null) {
               CustomPaintingsMod.LOGGER.warn(exception);
             }
             state = ConvertState.failed();
           } else {
-            state = ConvertState.success(path);
+            state = ConvertState.success(path, result.skippedPaintings().size());
           }
           this.currentStates.put(meta.fileUid().stringValue(), state);
           entry.setState(state);
@@ -332,19 +332,21 @@ public class LegacyConvertScreen extends Screen {
     }
 
     private static class PackEntry extends Entry {
-      private static final int HEIGHT = 48;
+      private static final int HEIGHT = 64;
       private static final int PACK_ICON_SIZE = 36;
       private static final int CONVERT_BUTTON_SIZE = 80;
       private static final int STATUS_BUTTON_SIZE = 20;
       private static final Component LINE_NAME = Component.translatable("custompaintings.legacy.entry.name");
       private static final Component LINE_DESCRIPTION = Component.translatable("custompaintings.legacy.entry.desc");
       private static final Component LINE_FILE = Component.translatable("custompaintings.legacy.entry.file");
+      private static final Component LINE_STATUS = Component.translatable("custompaintings.legacy.entry.status");
       private static final Component NONE_PLACEHOLDER = Component.translatable(
           "custompaintings.legacy.entry" + ".emptyField").withStyle(ChatFormatting.ITALIC, ChatFormatting.GRAY);
 
       private final Metadata meta;
       private final LoadingButtonWidget convertButton;
       private final IconButtonWidget statusButton;
+      private final LabelWidget statusLabel;
 
       private Path outPath;
 
@@ -383,7 +385,7 @@ public class LegacyConvertScreen extends Screen {
         layout.add(FillerWidget.empty());
 
         LinearLayoutWidget textSection = LinearLayoutWidget.vertical().spacing(GuiUtil.PADDING);
-        int headerWidth = Stream.of(LINE_FILE, LINE_NAME, LINE_DESCRIPTION)
+        int headerWidth = Stream.of(LINE_FILE, LINE_NAME, LINE_DESCRIPTION, LINE_STATUS)
             .mapToInt(textRenderer::width)
             .max()
             .orElse(1);
@@ -397,6 +399,11 @@ public class LegacyConvertScreen extends Screen {
         );
         textSection.add(
             this.textLine(textRenderer, headerWidth, LINE_DESCRIPTION, this.meta.pack().description()),
+            (parent, self) -> self.setWidth(parent.getWidth())
+        );
+        this.statusLabel = valueLabel(textRenderer, initialState.getStatusText());
+        textSection.add(
+            this.textLine(textRenderer, headerWidth, LINE_STATUS, this.statusLabel),
             (parent, self) -> self.setWidth(parent.getWidth())
         );
         layout.add(
@@ -443,8 +450,12 @@ public class LegacyConvertScreen extends Screen {
       }
 
       private LinearLayoutWidget textLine(Font textRenderer, int headerWidth, Component header, String value) {
-        LinearLayoutWidget line = LinearLayoutWidget.horizontal().spacing(2);
         Component valueText = value == null || value.isBlank() ? NONE_PLACEHOLDER : Component.nullToEmpty(value);
+        return this.textLine(textRenderer, headerWidth, header, valueLabel(textRenderer, valueText));
+      }
+
+      private LinearLayoutWidget textLine(Font textRenderer, int headerWidth, Component header, LabelWidget value) {
+        LinearLayoutWidget line = LinearLayoutWidget.horizontal().spacing(2);
 
         line.add(
             LabelWidget.builder(textRenderer, header)
@@ -456,17 +467,21 @@ public class LegacyConvertScreen extends Screen {
             }
         );
         line.add(
-            LabelWidget.builder(textRenderer, valueText)
-                .alignTextLeft()
-                .overflowBehavior(LabelWidget.OverflowBehavior.SCROLL)
-                .hideBackground()
-                .showShadow()
-                .build(), (parent, self) -> {
+            value, (parent, self) -> {
               self.setWidth(parent.getWidth() - parent.getSpacing() - headerWidth);
             }
         );
 
         return line;
+      }
+
+      private static LabelWidget valueLabel(Font textRenderer, Component text) {
+        return LabelWidget.builder(textRenderer, text)
+            .alignTextLeft()
+            .overflowBehavior(LabelWidget.OverflowBehavior.SCROLL)
+            .hideBackground()
+            .showShadow()
+            .build();
       }
 
       public static FlowListWidget.EntryFactory<PackEntry> factory(
@@ -498,6 +513,7 @@ public class LegacyConvertScreen extends Screen {
       public void setState(ConvertState state) {
         this.convertButton.setLoading(false);
         this.convertButton.setMessage(state.status.getButtonLabel());
+        this.statusLabel.setText(state.getStatusText());
 
         if (state.status == Status.NONE) {
           this.statusButton.visible = false;
@@ -544,22 +560,45 @@ public class LegacyConvertScreen extends Screen {
   private static class ConvertState {
     public Status status;
     public Path path;
+    public int skippedPaintings;
 
-    private ConvertState(Status status, Path path) {
+    private ConvertState(Status status, Path path, int skippedPaintings) {
       this.status = status;
       this.path = path;
+      this.skippedPaintings = skippedPaintings;
     }
 
     public static ConvertState success(Path path) {
-      return new ConvertState(Status.SUCCESS, path);
+      return success(path, 0);
+    }
+
+    public static ConvertState success(Path path, int skippedPaintings) {
+      return new ConvertState(Status.SUCCESS, path, skippedPaintings);
     }
 
     public static ConvertState none() {
-      return new ConvertState(Status.NONE, null);
+      return new ConvertState(Status.NONE, null, 0);
     }
 
     public static ConvertState failed() {
-      return new ConvertState(Status.FAILURE, null);
+      return new ConvertState(Status.FAILURE, null, 0);
+    }
+
+    public Component getStatusText() {
+      return switch (this.status) {
+        case NONE -> Component.translatable("custompaintings.legacy.entry.status.none")
+            .withStyle(ChatFormatting.GRAY);
+        case SUCCESS -> switch (this.skippedPaintings) {
+          case 0 -> Component.translatable("custompaintings.legacy.entry.status.converted")
+              .withStyle(ChatFormatting.GREEN);
+          case 1 -> Component.translatable("custompaintings.legacy.entry.status.skippedOne")
+              .withStyle(ChatFormatting.YELLOW);
+          default -> Component.translatable("custompaintings.legacy.entry.status.skipped", this.skippedPaintings)
+              .withStyle(ChatFormatting.YELLOW);
+        };
+        case FAILURE -> Component.translatable("custompaintings.legacy.entry.status.failed")
+            .withStyle(ChatFormatting.RED);
+      };
     }
   }
 }
