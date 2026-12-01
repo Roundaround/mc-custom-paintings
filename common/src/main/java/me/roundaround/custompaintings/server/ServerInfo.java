@@ -141,6 +141,7 @@ public class ServerInfo {
         NbtOps.INSTANCE,
         new StoredData(this.serverId, this.disabledPacks)
     ).getOrThrow();
+    Files.createDirectories(this.savePath.getParent());
     NbtIo.writeCompressed(nbt, this.savePath);
     this.dirty = false;
   }
