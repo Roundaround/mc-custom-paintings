@@ -1,5 +1,7 @@
 package me.roundaround.custompaintings.client.gui.screen.editor.pack;
 
+import java.util.ArrayList;
+
 import org.jetbrains.annotations.NotNull;
 
 import me.roundaround.custompaintings.client.gui.screen.editor.PackData;
@@ -7,6 +9,7 @@ import me.roundaround.custompaintings.client.gui.widget.VersionStamp;
 import me.roundaround.trove.client.gui.layout.screen.ThreeSectionLayoutWidget;
 import me.roundaround.trove.client.gui.scaffold.BaseScreen;
 import me.roundaround.trove.client.gui.scaffold.ScreenParent;
+import me.roundaround.trove.observable.Subscription;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -28,6 +31,11 @@ public class PackScreen extends BaseScreen {
       this::addRenderableWidget,
       this::removeWidget);
 
+  // Tabs subscribe to the shared State, which outlives this screen: editing a painting's image
+  // returns to a new PackScreen over the same State. Whatever init() subscribes, removed() closes.
+  private final ArrayList<PackTab> tabs = new ArrayList<>();
+  private final ArrayList<Subscription> subscriptions = new ArrayList<>();
+
   private MenuTabBar tabNavigation;
   private State state;
 
@@ -48,11 +56,13 @@ public class PackScreen extends BaseScreen {
 
   @Override
   protected void init() {
+    this.closeSubscriptions();
+
+    this.tabs.add(new MetadataTab(this.minecraft, this.state, this));
+    this.tabs.add(new PaintingsTab(this.minecraft, this.state, this));
+    this.tabs.add(new MigrationsTab(this.minecraft, this.state, this));
     this.tabNavigation = MenuTabBar.builder(this.tabManager, this.width)
-        .addTabs(
-            new MetadataTab(this.minecraft, this.state, this),
-            new PaintingsTab(this.minecraft, this.state, this),
-            new MigrationsTab(this.minecraft, this.state, this))
+        .addTabs(this.tabs.toArray(PackTab[]::new))
         .build();
     this.addRenderableWidget(this.tabNavigation);
 
@@ -61,7 +71,8 @@ public class PackScreen extends BaseScreen {
         (b) -> this.onClose())
         .width(Button.BIG_WIDTH)
         .build());
-    this.state.dirty.subscribe((dirty) -> doneButton.setMessage(this.getDoneButtonMessage(dirty)));
+    this.subscriptions.add(
+        this.state.dirty.subscribe((dirty) -> doneButton.setMessage(this.getDoneButtonMessage(dirty))));
 
     VersionStamp.create(this.font, this.layout);
 
@@ -129,6 +140,19 @@ public class PackScreen extends BaseScreen {
   public void onClose() {
     this.state.close();
     super.onClose();
+  }
+
+  @Override
+  public void removed() {
+    this.closeSubscriptions();
+    super.removed();
+  }
+
+  private void closeSubscriptions() {
+    this.tabs.forEach(PackTab::clearSubscriptions);
+    this.tabs.clear();
+    this.subscriptions.forEach(Subscription::close);
+    this.subscriptions.clear();
   }
 
   public ScreenParent getParent() {

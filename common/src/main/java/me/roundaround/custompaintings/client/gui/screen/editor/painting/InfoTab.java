@@ -1,5 +1,6 @@
 package me.roundaround.custompaintings.client.gui.screen.editor.painting;
 
+import me.roundaround.custompaintings.resource.file.Image;
 import me.roundaround.trove.client.gui.layout.linear.LinearLayoutWidget;
 import me.roundaround.trove.client.gui.util.GuiUtil;
 import me.roundaround.trove.client.gui.widget.drawable.LabelWidget;
@@ -43,13 +44,15 @@ public class InfoTab extends PaintingTab {
   }
 
   private Component getWidthText() {
+    Image image = this.state.image.get();
     // TODO: i18n
-    return Component.nullToEmpty("Width: " + this.state.image.get().width() + "px");
+    return Component.nullToEmpty("Width: " + (image == null ? 0 : image.width()) + "px");
   }
 
   private Component getHeightText() {
+    Image image = this.state.image.get();
     // TODO: i18n
-    return Component.nullToEmpty("Height: " + this.state.image.get().height() + "px");
+    return Component.nullToEmpty("Height: " + (image == null ? 0 : image.height()) + "px");
   }
 
   private void addNumField(

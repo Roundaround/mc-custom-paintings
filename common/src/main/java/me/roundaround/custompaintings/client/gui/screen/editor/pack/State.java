@@ -50,6 +50,7 @@ public class State implements AutoCloseable {
 
   private final Subject<PackData> lastSaved;
   private final Observable<List<Image>> images;
+  private final HashSet<Identifier> heldTextures = new HashSet<>();
 
   public State(@NotNull PackData pack) {
     this(pack, pack);
@@ -106,23 +107,34 @@ public class State implements AutoCloseable {
               return images;
             }));
 
-    this.subscriptions.add(this.images.pairwise().subscribe((t) -> {
-      HashSet<Identifier> used = new HashSet<>();
+    this.subscriptions.add(this.images.subscribe(this::syncTextures));
+  }
 
-      List<Image> prevImages = t.t1();
-      List<Image> currImages = t.t2();
+  /**
+   * Holds exactly one texture reference per distinct image this pack currently uses: acquires the
+   * ones newly in use and releases the ones no longer in use. Null and empty images have no texture
+   * of their own (they render as the missing texture), so they are never acquired or released.
+   */
+  private void syncTextures(List<Image> images) {
+    HashSet<Identifier> inUse = new HashSet<>();
+    for (Image image : images) {
+      if (image == null || image.isEmpty()) {
+        continue;
+      }
+      Identifier key = TextureManager.getImageTextureId(image);
+      if (inUse.add(key) && !this.heldTextures.contains(key)) {
+        TextureManager.registerTexture(image);
+      }
+    }
 
-      currImages.forEach((image) -> {
-        used.add(TextureManager.registerTexture(image));
-      });
+    for (Identifier key : this.heldTextures) {
+      if (!inUse.contains(key)) {
+        TextureManager.disposeTexture(key);
+      }
+    }
 
-      prevImages.forEach((image) -> {
-        Identifier key = TextureManager.getImageTextureId(image);
-        if (!used.contains(key)) {
-          TextureManager.disposeTexture(key);
-        }
-      });
-    }));
+    this.heldTextures.clear();
+    this.heldTextures.addAll(inUse);
   }
 
   @Override
@@ -133,9 +145,8 @@ public class State implements AutoCloseable {
     this.observables.forEach(Observable::close);
     this.observables.clear();
 
-    this.images.get().forEach((image) -> {
-      TextureManager.disposeTexture(image);
-    });
+    this.heldTextures.forEach(TextureManager::disposeTexture);
+    this.heldTextures.clear();
   }
 
   public State clone() {
@@ -210,10 +221,13 @@ public class State implements AutoCloseable {
     return TextureManager.getImageTextureId(image);
   }
 
+  /**
+   * Shared across every open pack State (each holds at most one reference per key), so the same image
+   * is uploaded once and freed when its last holder lets go.
+   */
   private static class TextureManager {
     private static final Lock lock = new ReentrantLock();
     private static final HashMap<Identifier, Integer> refCounts = new HashMap<>();
-    private static final HashMap<Identifier, DynamicTexture> textures = new HashMap<>();
 
     public static Identifier getImageTextureId(Image image) {
       if (image == null || image.isEmpty()) {
@@ -223,41 +237,34 @@ public class State implements AutoCloseable {
       return Identifier.fromNamespaceAndPath(Constants.MOD_ID, path);
     }
 
-    public static Identifier registerTexture(Image image) {
-      if (image == null || image.isEmpty()) {
-        return MissingTextureAtlasSprite.getLocation();
-      }
-
+    public static void registerTexture(Image image) {
       Identifier key = getImageTextureId(image);
       lock.lock();
       try {
-        int refCount = refCounts.merge(key, 1, Integer::sum);
-        if (refCount == 1) {
-          DynamicTexture texture = new DynamicTexture(() -> image.hash(), image.toNativeImage());
-          textures.put(key, texture);
-          Minecraft.getInstance().getTextureManager().register(key, texture);
+        if (refCounts.merge(key, 1, Integer::sum) == 1) {
+          Minecraft.getInstance()
+              .getTextureManager()
+              .register(key, new DynamicTexture(image::hash, image.toNativeImage()));
         }
       } finally {
         lock.unlock();
       }
-      return key;
-    }
-
-    public static void disposeTexture(Image image) {
-      if (image == null || image.isEmpty()) {
-        return;
-      }
-      disposeTexture(getImageTextureId(image));
     }
 
     public static void disposeTexture(Identifier key) {
       lock.lock();
       try {
-        int refCount = refCounts.merge(key, -1, Integer::sum);
-        if (refCount <= 0) {
-          Minecraft.getInstance().getTextureManager().release(key);
-          textures.remove(key).close();
+        Integer refCount = refCounts.get(key);
+        if (refCount == null) {
+          return;
         }
+        if (refCount > 1) {
+          refCounts.put(key, refCount - 1);
+          return;
+        }
+        refCounts.remove(key);
+        // TextureManager.release closes the texture.
+        Minecraft.getInstance().getTextureManager().release(key);
       } finally {
         lock.unlock();
       }

@@ -242,8 +242,10 @@ public class PaintingScreen extends BaseScreen {
   }
 
   private static NativeImage getNativeImage(Image image) {
-    if (image == null) {
-      return Image.empty().toNativeImage();
+    if (image == null || image.isEmpty()) {
+      // NativeImage rejects 0x0, which is what Image.empty() converts to; a single transparent pixel
+      // stands in for a painting with no image.
+      return new NativeImage(1, 1, true);
     }
     return image.toNativeImage();
   }

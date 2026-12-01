@@ -43,8 +43,10 @@ public class State implements AutoCloseable {
     this.blockWidth.set(painting.blockWidth());
     this.blockHeight.set(painting.blockHeight());
 
+    // A painting whose image file is missing from its pack has no image; there is nothing to apply
+    // operations to, so the image stays null.
     this.subscriptions.add(this.operations.subscribe((operations) -> {
-      this.image.set(this.originalImage.apply(operations));
+      this.image.set(this.originalImage == null ? null : this.originalImage.apply(operations));
     }));
   }
 
