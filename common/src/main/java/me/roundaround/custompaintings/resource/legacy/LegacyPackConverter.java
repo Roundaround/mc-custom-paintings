@@ -333,7 +333,7 @@ public class LegacyPackConverter {
             for (PaintingResource painting : pack.paintings()) {
               CustomId paintingId = new CustomId(pack.id(), painting.id());
               if (images.containsKey(paintingId)) {
-                writeImage(zos, Paths.get("images", painting.id() + ".png").toString(), images.get(paintingId));
+                writeImage(zos, "images/" + painting.id() + ".png", images.get(paintingId));
               }
             }
           } catch (IOException e) {
