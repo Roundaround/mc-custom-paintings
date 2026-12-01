@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import me.roundaround.custompaintings.resource.file.Image;
@@ -58,9 +59,12 @@ public class LegacyPackConverterTest extends BaseMinecraftTest {
     String sourceUid = legacy.fileUid().stringValue();
 
     Path output = dir.resolve("converted").resolve("mypack.zip");
-    boolean converted = LegacyPackConverter.getInstance().convertPack(legacy, output).get(30, TimeUnit.SECONDS);
+    LegacyPackConvertResult result = LegacyPackConverter.getInstance()
+        .convertPack(legacy, output)
+        .get(30, TimeUnit.SECONDS);
 
-    assertTrue(converted, "conversion should report success");
+    assertTrue(result.success(), "conversion should report success");
+    assertEquals(List.of(), result.skippedPaintings(), "every painting has an image, so none are skipped");
     assertTrue(Files.isRegularFile(output), "a zip archive should be written at the output path");
 
     Metadata reread = PackReader.readMetadata(output);
@@ -80,7 +84,7 @@ public class LegacyPackConverterTest extends BaseMinecraftTest {
   void convertedPackPreservesPaintingsMigrationsAndImages(@TempDir Path dir) throws Exception {
     Metadata legacy = readLegacyPack(dir);
     Path output = dir.resolve("converted").resolve("mypack.zip");
-    assertTrue(LegacyPackConverter.getInstance().convertPack(legacy, output).get(30, TimeUnit.SECONDS));
+    assertTrue(LegacyPackConverter.getInstance().convertPack(legacy, output).get(30, TimeUnit.SECONDS).success());
 
     Metadata reread = PackReader.readMetadata(output);
     Pack pack = reread.pack();
@@ -100,8 +104,8 @@ public class LegacyPackConverterTest extends BaseMinecraftTest {
   }
 
   @Test
-  void dropsPaintingsWithMissingImageData(@TempDir Path dir) throws Exception {
-    // A legacy entry whose texture file is absent should not survive conversion.
+  void dropsAndReportsPaintingsWithMissingImageData(@TempDir Path dir) throws Exception {
+    // A legacy entry whose texture file is absent should not survive conversion, and the skip is reported.
     Path packDir = TestPacks.builder()
         .file("custompaintings.json", """
             {
@@ -120,7 +124,11 @@ public class LegacyPackConverterTest extends BaseMinecraftTest {
 
     Metadata legacy = PackReader.readMetadata(packDir);
     Path output = dir.resolve("converted").resolve("mypack.zip");
-    assertTrue(LegacyPackConverter.getInstance().convertPack(legacy, output).get(30, TimeUnit.SECONDS));
+    LegacyPackConvertResult result = LegacyPackConverter.getInstance()
+        .convertPack(legacy, output)
+        .get(30, TimeUnit.SECONDS);
+    assertTrue(result.success());
+    assertEquals(List.of("missing"), result.skippedPaintings(), "the imageless painting is reported as skipped");
 
     Pack pack = PackReader.readMetadata(output).pack();
     assertEquals(1, pack.paintings().size(), "only the painting with image data is kept");

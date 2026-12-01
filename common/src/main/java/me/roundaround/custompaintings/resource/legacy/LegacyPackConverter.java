@@ -262,7 +262,7 @@ public class LegacyPackConverter {
     ));
   }
 
-  public CompletableFuture<Boolean> convertPack(Metadata meta, Path path) {
+  public CompletableFuture<LegacyPackConvertResult> convertPack(Metadata meta, Path path) {
     return CompletableFuture.supplyAsync(
         () -> {
           Pack legacyPack = meta.pack();
@@ -275,8 +275,18 @@ public class LegacyPackConverter {
 
           HashMap<String, PaintingResource> paintings = new HashMap<>();
           HashMap<String, MigrationResource> migrations = new HashMap<>();
+          ArrayList<String> skippedPaintings = new ArrayList<>();
 
           legacyPack.paintings().forEach((legacyPainting) -> {
+            if (!images.containsKey(new CustomId(legacyPack.id(), legacyPainting.id()))) {
+              CustomPaintingsMod.LOGGER.warn(
+                  "Skipping painting \"{}\" while converting legacy pack {} because it has no image",
+                  legacyPainting.id(),
+                  meta.fileUid().filename()
+              );
+              skippedPaintings.add(legacyPainting.id());
+              return;
+            }
             paintings.put(
                 legacyPainting.id(), new PaintingResource(
                     legacyPainting.id(),
@@ -287,7 +297,6 @@ public class LegacyPackConverter {
                 )
             );
           });
-          paintings.keySet().removeIf(paintingId -> !images.containsKey(new CustomId(legacyPack.id(), paintingId)));
 
           legacyPack.migrations().forEach((legacyMigration) -> {
             List<List<String>> pairs = legacyMigration.pairs().stream().map(List::copyOf).toList();
@@ -317,7 +326,7 @@ public class LegacyPackConverter {
               Files.move(path, backup);
             }
           } catch (IOException e) {
-            return false;
+            return LegacyPackConvertResult.failed();
           }
 
           try (
@@ -341,10 +350,10 @@ public class LegacyPackConverter {
                 "Failed to automatically convert legacy painting pack {}",
                 meta.fileUid().filename()
             );
-            return false;
+            return LegacyPackConvertResult.failed();
           }
 
-          return true;
+          return new LegacyPackConvertResult(true, List.copyOf(skippedPaintings));
         }, this.ioExecutor
     );
   }
