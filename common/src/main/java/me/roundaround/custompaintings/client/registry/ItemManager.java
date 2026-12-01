@@ -414,9 +414,9 @@ public final class ItemManager {
             }
             Image.Color shadow = Image.Color.average(colors).darken(0.15f);
 
-            Image.Color[] pixels = source.copyPixels();
+            int[] pixels = source.copyPixels();
             for (int x = minX; x <= maxX; x++) {
-              pixels[Image.getIndex(source.height(), x, sampleY + 1)] = shadow;
+              pixels[Image.getIndex(source.height(), x, sampleY + 1)] = shadow.getARGB();
             }
             return new Image.Hashless(pixels, source.width(), source.height());
           }
