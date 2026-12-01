@@ -9,7 +9,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Function;
 
 import javax.imageio.ImageIO;
 
@@ -24,12 +23,12 @@ import net.minecraft.network.chat.Component;
 import com.mojang.datafixers.util.Pair;
 import net.minecraft.util.Mth;
 
-public record Image(Color[] pixels, int width, int height, String hash) {
+public record Image(int[] pixels, int width, int height, String hash) {
   public static final StreamCodec<ByteBuf, Image> PACKET_CODEC = StreamCodec.ofMember(
       Image::writeToByteBuf, Image::fromByteBuf);
 
   public static Image empty() {
-    return new Image(new Color[0], 0, 0, "");
+    return new Image(new int[0], 0, 0, "");
   }
 
   public static Image fromBytes(byte[] bytes, int width, int height) {
@@ -37,29 +36,36 @@ public record Image(Color[] pixels, int width, int height, String hash) {
     if (bytes.length < size * 4) {
       bytes = Arrays.copyOf(bytes, size * 4);
     }
-    Color[] pixels = new Color[size];
+    int[] pixels = new int[size];
     for (int i = 0; i < size; i++) {
       int ref = i * 4;
-      pixels[i] = new Color(bytes[ref], bytes[ref + 1], bytes[ref + 2], bytes[ref + 3]);
+      pixels[i] = Color.getAsInt(bytes[ref + 3], bytes[ref], bytes[ref + 1], bytes[ref + 2]);
     }
     return new Image(pixels, width, height, getHash(bytes));
   }
 
-  public static Image fromPixels(Color[] pixels, int width, int height) {
+  public static Image fromPixels(int[] pixels, int width, int height) {
     return new Image(pixels, width, height, getHash(pixels));
+  }
+
+  public static Image fromPixels(Color[] pixels, int width, int height) {
+    int[] argb = new int[pixels.length];
+    for (int i = 0; i < pixels.length; i++) {
+      argb[i] = pixels[i].getARGB();
+    }
+    return fromPixels(argb, width, height);
   }
 
   public static Image read(BufferedImage image) {
     int width = image.getWidth();
     int height = image.getHeight();
-    Color[] pixels = new Color[width * height];
+    int[] pixels = new int[width * height];
 
-    // Translate the pixels (read in as rows, stored as columns) and parse them into
-    // Color objects.
+    // Translate the pixels (read in as rows, stored as columns).
     int[] rawARGB = image.getRGB(0, 0, width, height, null, 0, width);
     for (int x = 0; x < width; x++) {
       for (int y = 0; y < height; y++) {
-        pixels[getIndex(height, x, y)] = Color.fromARGB(rawARGB[y * width + x]);
+        pixels[getIndex(height, x, y)] = rawARGB[y * width + x];
       }
     }
 
@@ -132,11 +138,12 @@ public record Image(Color[] pixels, int width, int height, String hash) {
   }
 
   public int getARGB(int x, int y) {
-    return this.getColorInt(x, y, Color::getARGB);
+    return this.pixels[this.getIndex(x, y)];
   }
 
   public int getABGR(int x, int y) {
-    return this.getColorInt(x, y, Color::getABGR);
+    int argb = this.getARGB(x, y);
+    return (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >> 16) & 0xFF);
   }
 
   public Color getPixel(int x, int y) {
@@ -147,7 +154,7 @@ public record Image(Color[] pixels, int width, int height, String hash) {
     if (x < 0 || x >= this.width || y < 0 || y >= this.height) {
       return empty;
     }
-    return this.pixels[getIndex(this.height, x, y)];
+    return Color.fromARGB(this.getARGB(x, y));
   }
 
   public Image apply(Operation... operations) {
@@ -170,26 +177,18 @@ public record Image(Color[] pixels, int width, int height, String hash) {
     return (x * height + y);
   }
 
-  private int getColorInt(int x, int y, Function<Color, Integer> supplier) {
-    int index = this.getIndex(x, y);
-    Color pixel = this.pixels[index];
-    if (pixel == null) {
-      return 0;
-    }
-    return supplier.apply(pixel);
-  }
-
   private int getIndex(int x, int y) {
     return getIndex(this.height, x, y);
   }
 
-  private static byte[] getBytes(Color[] pixels) {
+  private static byte[] getBytes(int[] pixels) {
     byte[] bytes = new byte[pixels.length * 4];
     for (int i = 0; i < pixels.length; i++) {
-      bytes[i * 4] = pixels[i].r;
-      bytes[i * 4 + 1] = pixels[i].g;
-      bytes[i * 4 + 2] = pixels[i].b;
-      bytes[i * 4 + 3] = pixels[i].a;
+      int argb = pixels[i];
+      bytes[i * 4] = (byte) (argb >> 16);
+      bytes[i * 4 + 1] = (byte) (argb >> 8);
+      bytes[i * 4 + 2] = (byte) argb;
+      bytes[i * 4 + 3] = (byte) (argb >> 24);
     }
     return bytes;
   }
@@ -203,7 +202,7 @@ public record Image(Color[] pixels, int width, int height, String hash) {
     }
   }
 
-  private static String getHash(Color[] pixels) {
+  private static String getHash(int[] pixels) {
     return getHash(getBytes(pixels));
   }
 
@@ -221,18 +220,6 @@ public record Image(Color[] pixels, int width, int height, String hash) {
     return fromBytes(bytes, width, height);
   }
 
-  public static Color[] generateEmpty(int width, int height) {
-    return generateEmpty(width * height);
-  }
-
-  public static Color[] generateEmpty(int size) {
-    Color[] pixels = new Color[size];
-    for (int i = 0; i < pixels.length; i++) {
-      pixels[i] = Color.transparent();
-    }
-    return pixels;
-  }
-
   public record Color(byte r, byte g, byte b, byte a) {
     public Color(int r, int g, int b, int a) {
       this((byte) r, (byte) g, (byte) b, (byte) a);
@@ -244,10 +231,6 @@ public record Image(Color[] pixels, int width, int height, String hash) {
 
     public static Color transparent() {
       return new Color(0, 0, 0, 0);
-    }
-
-    public Color copy() {
-      return new Color(this.r, this.g, this.b, this.a);
     }
 
     public int getARGB() {
@@ -398,13 +381,20 @@ public record Image(Color[] pixels, int width, int height, String hash) {
     }
   }
 
-  public record Hashless(Color[] pixels, int width, int height) {
+  public record Hashless(int[] pixels, int width, int height) {
     public Image toImage() {
       return new Image(this.pixels, this.width, this.height, getHash(this.pixels));
     }
 
     public static Hashless fromImage(Image image) {
       return new Hashless(image.pixels, image.width, image.height);
+    }
+
+    public int getARGB(int x, int y, int empty) {
+      if (x < 0 || x >= this.width || y < 0 || y >= this.height) {
+        return empty;
+      }
+      return this.pixels[getIndex(this.height, x, y)];
     }
 
     public Color getPixel(int x, int y) {
@@ -415,15 +405,11 @@ public record Image(Color[] pixels, int width, int height, String hash) {
       if (x < 0 || x >= this.width || y < 0 || y >= this.height) {
         return empty;
       }
-      return this.pixels[getIndex(this.height, x, y)];
+      return Color.fromARGB(this.pixels[getIndex(this.height, x, y)]);
     }
 
-    public Color[] copyPixels() {
-      Color[] colors = new Color[this.pixels.length];
-      for (int i = 0; i < this.pixels.length; i++) {
-        colors[i] = this.pixels[i].copy();
-      }
-      return colors;
+    public int[] copyPixels() {
+      return this.pixels.clone();
     }
   }
 
@@ -487,22 +473,22 @@ public record Image(Color[] pixels, int width, int height, String hash) {
         }
       }
 
-      return Color.weightedAverage(samples);
+      return Color.weightedAverage(samples).getARGB();
     };
 
     public static Resampler combine(float topWeight, Resampler top, Resampler bottom) {
       return (source, targetWidth, targetHeight, x, y) -> {
-        Color topColor = top.resample(source, targetWidth, targetHeight, x, y);
-        Color bottomColor = bottom.resample(source, targetWidth, targetHeight, x, y);
+        Color topColor = Color.fromARGB(top.resample(source, targetWidth, targetHeight, x, y));
+        Color bottomColor = Color.fromARGB(bottom.resample(source, targetWidth, targetHeight, x, y));
 
         return Color.weightedAverage(
             List.of(
                 Pair.of(topColor, topWeight),
-                Pair.of(bottomColor, 1f - topWeight)));
+                Pair.of(bottomColor, 1f - topWeight))).getARGB();
       };
     }
 
-    Color resample(
+    int resample(
         Hashless source,
         int targetWidth,
         int targetHeight,
@@ -525,9 +511,9 @@ public record Image(Color[] pixels, int width, int height, String hash) {
 
         @Override
         public Hashless apply(Hashless source) {
-          Color[] pixels = new Color[source.pixels.length];
+          int[] pixels = new int[source.pixels.length];
           for (int i = 0; i < source.pixels.length; i++) {
-            pixels[i] = source.pixels[i].invert();
+            pixels[i] = source.pixels[i] ^ 0x00FFFFFF;
           }
           return new Hashless(pixels, source.width, source.height);
         }
@@ -547,7 +533,7 @@ public record Image(Color[] pixels, int width, int height, String hash) {
 
         @Override
         public Hashless apply(Hashless source) {
-          Color[] pixels = new Color[width * height];
+          int[] pixels = new int[width * height];
           for (int x = 0; x < width; x++) {
             for (int y = 0; y < height; y++) {
               pixels[getIndex(height, x, y)] = resampler.resample(source, width, height, x, y);
@@ -563,6 +549,7 @@ public record Image(Color[] pixels, int width, int height, String hash) {
     }
 
     static Operation translate(int x, int y, Color empty) {
+      int emptyARGB = empty.getARGB();
       return new Operation() {
         @Override
         public Component getName() {
@@ -571,10 +558,10 @@ public record Image(Color[] pixels, int width, int height, String hash) {
 
         @Override
         public Hashless apply(Hashless source) {
-          Color[] pixels = new Color[source.pixels.length];
+          int[] pixels = new int[source.pixels.length];
           for (int cx = 0; cx < source.width; cx++) {
             for (int cy = 0; cy < source.height; cy++) {
-              pixels[getIndex(source.height, cx, cy)] = source.getPixel(cx - x, cy - y, empty);
+              pixels[getIndex(source.height, cx, cy)] = source.getARGB(cx - x, cy - y, emptyARGB);
             }
           }
           return new Hashless(pixels, source.width, source.height);
@@ -587,6 +574,7 @@ public record Image(Color[] pixels, int width, int height, String hash) {
     }
 
     static Operation resize(int width, int height, Color empty) {
+      int emptyARGB = empty.getARGB();
       return new Operation() {
         @Override
         public Component getName() {
@@ -595,10 +583,10 @@ public record Image(Color[] pixels, int width, int height, String hash) {
 
         @Override
         public Hashless apply(Hashless source) {
-          Color[] pixels = new Color[width * height];
+          int[] pixels = new int[width * height];
           for (int x = 0; x < width; x++) {
             for (int y = 0; y < height; y++) {
-              pixels[getIndex(height, x, y)] = source.getPixel(x, y, empty);
+              pixels[getIndex(height, x, y)] = source.getARGB(x, y, emptyARGB);
             }
           }
           return new Hashless(pixels, width, height);
@@ -619,7 +607,7 @@ public record Image(Color[] pixels, int width, int height, String hash) {
 
         @Override
         public Hashless apply(Hashless source) {
-          Color[] pixels = source.copyPixels();
+          int[] pixels = source.copyPixels();
           for (int ix = 0; ix < image.width; ix++) {
             int sx = ix + x;
             if (sx < 0 || sx >= source.width) {
@@ -634,7 +622,7 @@ public record Image(Color[] pixels, int width, int height, String hash) {
 
               Color sourceColor = source.getPixel(sx, sy);
               Color imageColor = image.getPixel(ix, iy);
-              pixels[getIndex(source.height, sx, sy)] = Color.layer(imageColor, sourceColor);
+              pixels[getIndex(source.height, sx, sy)] = Color.layer(imageColor, sourceColor).getARGB();
             }
           }
 
