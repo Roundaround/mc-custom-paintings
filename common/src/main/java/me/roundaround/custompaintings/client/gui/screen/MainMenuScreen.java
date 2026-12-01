@@ -1,5 +1,6 @@
 package me.roundaround.custompaintings.client.gui.screen;
 
+import me.roundaround.custompaintings.client.gui.screen.editor.ZeroScreen;
 import me.roundaround.custompaintings.client.gui.widget.LoadingButtonWidget;
 import me.roundaround.custompaintings.client.gui.widget.VersionStamp;
 import me.roundaround.custompaintings.client.network.ClientNetworking;
@@ -55,6 +56,14 @@ public class MainMenuScreen extends BaseScreen implements PacksLoadedListener {
     Button packsButton = this.layout.addBody(Button.builder(packsLabel, this::navigatePacks)
         .width(BUTTON_WIDTH)
         .build());
+
+    // The pack editor is unfinished: dev-only until it can save/export, matching the dev-only
+    // title-screen shortcut it had on the original editor branch.
+    if (isDevelopmentEnvironment()) {
+      this.layout.addBody(Button.builder(Component.translatable("custompaintings.main.editor"), this::navigateEditor)
+          .width(BUTTON_WIDTH)
+          .build());
+    }
 
     this.reloadButton = this.layout.addBody(new LoadingButtonWidget(
         0,
@@ -136,6 +145,10 @@ public class MainMenuScreen extends BaseScreen implements PacksLoadedListener {
     this.minecraft.gui.setScreen(new PacksScreen(this, inSinglePlayer || hasOps));
   }
 
+  private void navigateEditor(Button button) {
+    this.minecraft.gui.setScreen(new ZeroScreen(new ScreenParent(this), this.minecraft));
+  }
+
   private void navigateConvert(Button button) {
     if (this.minecraft.level != null && !this.minecraft.isLocalServer()) {
       return;
@@ -155,6 +168,12 @@ public class MainMenuScreen extends BaseScreen implements PacksLoadedListener {
 
     this.reloadButton.setLoading(true);
     Util.ioPool().execute(ClientNetworking::sendReloadPacket);
+  }
+
+  // True under Allay's dev run configs, which pass -Dfabric.development=true on Fabric and
+  // -Dfml.production=false on NeoForge/Forge.
+  private static boolean isDevelopmentEnvironment() {
+    return Boolean.getBoolean("fabric.development") || "false".equals(System.getProperty("fml.production"));
   }
 
   private static boolean hasOps(LocalPlayer player) {
