@@ -39,6 +39,11 @@ final class PackFixtures {
   static Path writePack(ServerTestContext context, String folder, String packId, String name, Painting... paintings) {
     Path dir = packsDir().resolve(folder);
     context.onCleanup(() -> deleteTree(dir));
+    return writePackAt(dir, packId, name, paintings);
+  }
+
+  /** Write a pack folder at {@code dir}, for a world that isn't open; the caller cleans up. */
+  static Path writePackAt(Path dir, String packId, String name, Painting... paintings) {
     try {
       Files.createDirectories(dir.resolve("images"));
       StringBuilder json = new StringBuilder()
@@ -58,7 +63,7 @@ final class PackFixtures {
       json.append("  ]\n}\n");
       Files.writeString(dir.resolve("custompaintings.json"), json.toString());
     } catch (IOException e) {
-      throw new GameTestAssertionException("could not write test pack " + folder + ": " + e, e);
+      throw new GameTestAssertionException("could not write test pack " + dir.getFileName() + ": " + e, e);
     }
     return dir;
   }

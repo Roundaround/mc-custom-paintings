@@ -1,9 +1,8 @@
 package me.roundaround.custompaintings.resource.legacy;
 
+import java.nio.file.Path;
 import java.util.List;
 
-public record LegacyPackConvertResult(boolean success, List<String> skippedPaintings) {
-  public static LegacyPackConvertResult failed() {
-    return new LegacyPackConvertResult(false, List.of());
-  }
+/** Where a legacy pack was converted to, and the paintings left out because they have no image. */
+public record LegacyPackConvertResult(Path target, List<String> skippedPaintings) {
 }

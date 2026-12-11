@@ -53,6 +53,9 @@ public class ClientPaintingRegistry extends CustomPaintingRegistry {
   private static final Identifier PAINTING_BACK_ID = Identifier.withDefaultNamespace("back");
   private static final Identifier BACK_TEXTURE_ID = Identifier.withDefaultNamespace("textures/painting/back.png");
   private static final Identifier EARTH_TEXTURE_ID = Identifier.withDefaultNamespace("textures/painting/earth.png");
+  private static final Identifier UNKNOWN_PACK_ID = Identifier.withDefaultNamespace("unknown_pack");
+  private static final Identifier UNKNOWN_PACK_TEXTURE_ID =
+      Identifier.withDefaultNamespace("textures/misc/unknown_pack.png");
 
   private static ClientPaintingRegistry instance = null;
 
@@ -170,6 +173,16 @@ public class ClientPaintingRegistry extends CustomPaintingRegistry {
     return this.atlas.getSprite(id.toIdentifier());
   }
 
+  public TextureAtlasSprite getPackIcon(String packId) {
+    CustomId id = PackIcons.customId(packId);
+    if (!this.spriteIds.contains(id)) {
+      return this.spriteIds.contains(CustomId.from(UNKNOWN_PACK_ID))
+          ? this.atlas.getSprite(UNKNOWN_PACK_ID)
+          : this.getMissingSprite();
+    }
+    return this.atlas.getSprite(id.toIdentifier());
+  }
+
   public TextureAtlasSprite getSprite(PaintingData data) {
     if (data.isEmpty()) {
       return this.getBackSprite();
@@ -230,7 +243,7 @@ public class ClientPaintingRegistry extends CustomPaintingRegistry {
       return;
     }
 
-    LegacyPackConverter.getInstance().checkForLegacyPacks(this.client).orTimeout(30, TimeUnit.SECONDS).thenAcceptAsync(
+    LegacyPackConverter.checkForLegacyPacks(this.client).orTimeout(30, TimeUnit.SECONDS).thenAcceptAsync(
         (metas) -> {
           if (this.client.player == null) {
             return;
@@ -447,6 +460,7 @@ public class ClientPaintingRegistry extends CustomPaintingRegistry {
 
     sprites.add(MissingTextureAtlasSprite.create());
     sprites.add(BasicTextureSprite.fetch(this.client, PAINTING_BACK_ID, BACK_TEXTURE_ID));
+    sprites.add(BasicTextureSprite.fetch(this.client, UNKNOWN_PACK_ID, UNKNOWN_PACK_TEXTURE_ID));
     sprites.add(VanillaIconSprite.create(this.client, PackIcons.MINECRAFT_ICON_ID.toIdentifier(), "vanilla"));
     sprites.add(BasicTextureSprite.fetch(
         this.client,

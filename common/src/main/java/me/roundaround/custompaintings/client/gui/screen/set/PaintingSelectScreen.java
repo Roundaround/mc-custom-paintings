@@ -22,7 +22,6 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.Component;
-import net.minecraft.ChatFormatting;
 import com.mojang.math.Divisor;
 
 import java.util.List;
@@ -294,7 +293,7 @@ public class PaintingSelectScreen extends BaseSetPaintingScreen implements Paint
 
     if (paintingData.isEmpty()) {
       return List.of(Component.translatable("custompaintings.painting.none")
-          .setStyle(Style.EMPTY.withItalic(true).withColor(ChatFormatting.GRAY)));
+          .setStyle(Style.EMPTY.withItalic(true)));
     }
 
     return paintingData.getInfoLines();

@@ -1,10 +1,11 @@
 package me.roundaround.custompaintings.client.gui.screen.editor.painting;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
 
+import me.roundaround.custompaintings.client.gui.screen.editor.PanelList;
 import me.roundaround.custompaintings.generated.Constants;
-import me.roundaround.custompaintings.resource.file.Image;
+import me.roundaround.custompaintings.resource.file.EditOperation;
 import me.roundaround.trove.client.gui.icon.BuiltinIcon;
 import me.roundaround.trove.client.gui.layout.linear.LinearLayoutWidget;
 import me.roundaround.trove.client.gui.util.GuiUtil;
@@ -15,127 +16,166 @@ import me.roundaround.trove.client.gui.widget.drawable.LabelWidget;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 
+/**
+ * The image tools, then the list of edits made so far: each can be changed in its tool or removed,
+ * and Undo and Redo step through them.
+ */
 public class ImageTab extends PaintingTab {
-  private final OperationList operationList;
+  private static final String KEY = "custompaintings.editor.image.";
+  private static final int EDIT_ROW_HEIGHT = IconButtonWidget.SIZE_M + 2;
+  private static final int EDIT_ROW_MARGIN = 1;
 
-  public ImageTab(
-      Minecraft client,
-      State state) {
-    // TODO: i18n
-    super(client, state, Component.nullToEmpty("Image"));
+  private final PaintingScreen screen;
+  private final ArrayList<Button> needImage = new ArrayList<>();
+  private final EditList editList;
 
-    this.layout.add(
-        Button.builder(
-            Component.nullToEmpty("Invert"),
-            (b) -> this.state.addOperation(Image.Operation.invert()))
+  public ImageTab(Minecraft client, State state, PaintingScreen screen) {
+    super(client, state, Component.translatable("custompaintings.editor.painting.image"));
+    this.screen = screen;
+
+    this.toolRow(this.tool("replace", false, screen::browseReplacement));
+    this.toolRow(
+        this.tool("crop", true, () -> screen.openNewTool(EditOperation.Crop.class)),
+        this.tool("scale", true, () -> screen.openNewTool(EditOperation.Scale.class)));
+    this.toolRow(
+        this.tool("invert", true, () -> state.addOperation(new EditOperation.Invert())),
+        this.tool("rotate", true, () -> state.addOperation(new EditOperation.Rotate(1))));
+    this.toolRow(
+        this.tool("flipH", true, () -> state.addOperation(new EditOperation.Flip(true))),
+        this.tool("flipV", true, () -> state.addOperation(new EditOperation.Flip(false))));
+
+    LinearLayoutWidget header = this.layout.add(
+        LinearLayoutWidget.horizontal().spacing(GuiUtil.PADDING / 2).defaultOffAxisContentAlignCenter(),
+        (parent, self) -> self.setDimensions(parent.getInnerWidth(), Button.DEFAULT_HEIGHT));
+    header.add(LabelWidget.builder(this.textRenderer, Component.translatable(KEY + "edits"))
+            .alignTextLeft()
+            .alignTextCenterY()
+            .overflowBehavior(LabelWidget.OverflowBehavior.SCROLL)
+            .hideBackground()
+            .showShadow()
+            .color(PanelList.HEADING_COLOR)
             .build(),
-        (parent, self) -> {
-          self.setWidth(Math.min(parent.getInnerWidth(), Button.SMALL_WIDTH));
-        });
+        (parent, self) -> self.setSize(parent.getUnusedSpace(self), Button.DEFAULT_HEIGHT));
+    IconButtonWidget undo = header.add(IconButtonWidget.builder(BuiltinIcon.UNDO_18, Constants.MOD_ID)
+        .vanillaSize()
+        .messageAndTooltip(Component.translatable(KEY + "undo"))
+        .onPress((button) -> state.undo())
+        .build());
+    IconButtonWidget redo = header.add(IconButtonWidget.builder(BuiltinIcon.REDO_18, Constants.MOD_ID)
+        .vanillaSize()
+        .messageAndTooltip(Component.translatable(KEY + "redo"))
+        .onPress((button) -> state.redo())
+        .build());
 
-    this.operationList = this.layout.add(
-        new OperationList(
-            this.client,
-            this.layout.getInnerWidth(),
-            this.layout.getUnusedSpace(null),
-            this.state::removeOperation,
-            this.state.operations.get()),
-        (parent, self) -> {
-          self.setSize(parent.getInnerWidth(), parent.getUnusedSpace(self));
-        });
+    this.editList = this.layout.add(new EditList(client, this),
+        (parent, self) -> self.setSize(parent.getInnerWidth(), parent.getUnusedSpace(self)));
 
-    this.state.operations.subscribe((operations) -> {
-      this.operationList.setOperations(operations);
-    });
+    this.subscriptions.add(state.canUndo.subscribe((canUndo) -> undo.active = canUndo));
+    this.subscriptions.add(state.canRedo.subscribe((canRedo) -> redo.active = canRedo));
+    this.subscriptions.add(state.original.subscribe((original) -> {
+      boolean hasImage = state.hasImage();
+      this.needImage.forEach((button) -> button.active = hasImage);
+    }));
+    this.subscriptions.add(state.operations.subscribe(this.editList::setOperations));
   }
 
-  private static class OperationList extends ParentElementEntryListWidget<OperationList.Entry> {
-    private final Consumer<Integer> onDeletePress;
+  private Button tool(String key, boolean needsImage, Runnable onPress) {
+    Button button = Button.builder(Component.translatable(KEY + key), (b) -> onPress.run())
+        .tooltip(Tooltip.create(Component.translatable(KEY + key + ".hint")))
+        .build();
+    if (needsImage) {
+      this.needImage.add(button);
+    }
+    return button;
+  }
 
-    public OperationList(
-        Minecraft client,
-        int width,
-        int height,
-        Consumer<Integer> onDeletePress,
-        List<Image.Operation> operations) {
-      super(client, 0, 0, width, height);
+  private void toolRow(Button only) {
+    this.layout.add(only, (parent, self) -> self.setWidth(parent.getInnerWidth()));
+  }
 
-      this.onDeletePress = onDeletePress;
-      for (int i = 0; i < operations.size(); i++) {
-        this.addEntry(Entry.factory(this.client.font, this.onDeletePress, operations.get(i)));
-      }
+  private void toolRow(Button left, Button right) {
+    LinearLayoutWidget row = this.layout.add(LinearLayoutWidget.horizontal().spacing(GuiUtil.PADDING),
+        (parent, self) -> self.setDimensions(parent.getInnerWidth(), Button.DEFAULT_HEIGHT));
+    row.add(left, (parent, self) -> self.setWidth((parent.getWidth() - parent.getSpacing()) / 2));
+    row.add(right, (parent, self) -> self.setWidth(parent.getWidth() - parent.getSpacing() - left.getWidth()));
+  }
+
+  private static boolean hasTool(EditOperation operation) {
+    return operation instanceof EditOperation.Crop || operation instanceof EditOperation.Scale;
+  }
+
+  private static class EditList extends ParentElementEntryListWidget<ParentElementEntryListWidget.Entry> {
+    private final ImageTab tab;
+
+    EditList(Minecraft client, ImageTab tab) {
+      super(client, 0, 0, 100, 100);
+      this.tab = tab;
     }
 
-    public void setOperations(List<Image.Operation> operations) {
-      while (this.getEntryCount() > operations.size()) {
-        this.removeEntry();
+    void setOperations(List<EditOperation> operations) {
+      this.clearEntries();
+      if (operations.isEmpty()) {
+        this.addEntry((index, left, top, width) -> new EmptyEntry(this.client.font, index, left, top, width));
       }
-      while (this.getEntryCount() < operations.size()) {
-        this.addEntry(
-            Entry.factory(this.client.font, this.onDeletePress, operations.get(this.getEntryCount())));
-      }
-
       for (int i = 0; i < operations.size(); i++) {
-        this.getEntry(i).setOperation(operations.get(i));
+        int number = i;
+        EditOperation operation = operations.get(i);
+        this.addEntry((index, left, top, width) -> new EditEntry(this.tab, this.client.font, index, left, top,
+            width, number, operation));
       }
+      this.arrangeElements();
     }
+  }
 
-    static class Entry extends ParentElementEntryListWidget.Entry {
-      private final LinearLayoutWidget layout;
-      private final LabelWidget label;
+  private static class EmptyEntry extends ParentElementEntryListWidget.Entry {
+    EmptyEntry(Font font, int index, int left, int top, int width) {
+      super(index, left, top, width, EDIT_ROW_HEIGHT);
+      this.setMarginY(EDIT_ROW_MARGIN);
+      LinearLayoutWidget layout = this.addLayout(LinearLayoutWidget.horizontal().defaultOffAxisContentAlignCenter(),
+          (self) -> self.setPositionAndDimensions(this.getContentLeft(), this.getContentTop(), this.getContentWidth(),
+              this.getContentHeight()));
+      layout.add(LabelWidget.builder(font, Component.translatable(KEY + "noEdits"))
+              .alignTextLeft()
+              .hideBackground()
+              .showShadow()
+              .build(),
+          (parent, self) -> self.setWidth(parent.getWidth()));
+      layout.visitWidgets(this::addDrawableChild);
+    }
+  }
 
-      public Entry(
-          Font textRenderer,
-          int index,
-          int left,
-          int top,
-          int width,
-          Consumer<Integer> onDeletePress,
-          Image.Operation operation) {
-        super(index, left, top, width, 20);
-        this.layout = LinearLayoutWidget.horizontal()
-            .spacing(GuiUtil.PADDING)
-            .defaultOffAxisContentAlignCenter()
-            .mainAxisContentAlignCenter();
-
-        this.label = this.layout.add(
-            LabelWidget.builder(textRenderer, operation.getName())
-                .hideBackground()
-                .showShadow()
-                .build(),
-            (parent, self) -> {
-              self.setWidth(parent.getUnusedSpace(self));
-            });
-
-        // TODO: i18n
-        this.layout.add(IconButtonWidget.builder(BuiltinIcon.CANCEL_13, Constants.MOD_ID)
+  private static class EditEntry extends ParentElementEntryListWidget.Entry {
+    EditEntry(ImageTab tab, Font font, int index, int left, int top, int width, int number,
+        EditOperation operation) {
+      super(index, left, top, width, EDIT_ROW_HEIGHT);
+      this.setMarginY(EDIT_ROW_MARGIN);
+      LinearLayoutWidget layout = this.addLayout(
+          LinearLayoutWidget.horizontal().spacing(GuiUtil.PADDING / 2).defaultOffAxisContentAlignCenter(),
+          (self) -> self.setPositionAndDimensions(this.getContentLeft(), this.getContentTop(),
+              this.getContentWidth(), this.getContentHeight()));
+      layout.add(LabelWidget.builder(font, Component.translatable(KEY + "entry", number + 1, operation.getName()))
+              .alignTextLeft()
+              .overflowBehavior(LabelWidget.OverflowBehavior.SCROLL)
+              .hideBackground()
+              .showShadow()
+              .build(),
+          (parent, self) -> self.setWidth(parent.getUnusedSpace(self)));
+      if (hasTool(operation)) {
+        layout.add(IconButtonWidget.builder(BuiltinIcon.SLIDERS_13, Constants.MOD_ID)
             .medium()
-            .messageAndTooltip(Component.nullToEmpty("Delete"))
-            .onPress((button) -> onDeletePress.accept(this.index))
+            .messageAndTooltip(Component.translatable(KEY + "change"))
+            .onPress((button) -> tab.screen.openTool(number, operation))
             .build());
-
-        this.addLayout(this.layout, (self) -> {
-          self.setPositionAndDimensions(
-              this.getContentLeft(),
-              this.getContentTop(),
-              this.getContentWidth(),
-              this.getContentHeight());
-        });
-        this.layout.visitWidgets(this::addDrawableChild);
       }
-
-      public void setOperation(Image.Operation operation) {
-        this.label.setText(operation.getName());
-      }
-
-      public static FlowListWidget.EntryFactory<Entry> factory(
-          Font textRenderer,
-          Consumer<Integer> onDeletePress,
-          Image.Operation operation) {
-        return (index, left, top, width) -> new Entry(textRenderer, index, left, top, width, onDeletePress, operation);
-      }
+      layout.add(IconButtonWidget.builder(BuiltinIcon.CANCEL_13, Constants.MOD_ID)
+          .medium()
+          .messageAndTooltip(Component.translatable(KEY + "remove"))
+          .onPress((button) -> tab.state.removeOperation(number))
+          .build());
+      layout.visitWidgets(this::addDrawableChild);
     }
   }
 }

@@ -39,6 +39,7 @@ import java.util.concurrent.CompletableFuture;
 public final class CustomPaintingsMod {
   public static final Logger LOGGER = LogManager.getLogger(Constants.MOD_ID);
   public static final Gson GSON = new GsonBuilder().setPrettyPrinting()
+      .disableHtmlEscaping()
       .registerTypeAdapter(CustomPaintingsJson.class, new CustomPaintingsJson.TypeAdapter())
       .registerTypeAdapter(LegacyCustomPaintingsJson.class, new LegacyCustomPaintingsJson.TypeAdapter())
       .registerTypeAdapter(PackResource.class, new PackResource.TypeAdapter())

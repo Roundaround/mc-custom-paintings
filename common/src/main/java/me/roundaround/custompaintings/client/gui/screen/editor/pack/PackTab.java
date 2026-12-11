@@ -78,11 +78,4 @@ public abstract class PackTab implements Tab {
     this.subscriptions.forEach(Subscription::close);
     this.subscriptions.clear();
   }
-
-  public void beforeLoad() {
-  }
-
-  public void beforeUnload() {
-    this.clearSubscriptions();
-  }
 }

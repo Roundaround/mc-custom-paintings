@@ -119,6 +119,19 @@ public class ImageButtonWidget extends Button {
     );
   }
 
+  /** Where the image is drawn: centred in the widget, keeping its aspect ratio. */
+  public IntRect getImageBounds() {
+    return this.imageBounds;
+  }
+
+  // An image that can't be pressed is just a picture: the normal cursor, not vanilla's "not allowed".
+  @Override
+  protected void handleCursor(GuiGraphicsExtractor graphics) {
+    if (this.active) {
+      super.handleCursor(graphics);
+    }
+  }
+
   @Override
   public boolean isMouseOver(double mouseX, double mouseY) {
     return this.visible && this.imageBounds.contains(mouseX, mouseY);

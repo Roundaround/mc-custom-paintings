@@ -1,9 +1,11 @@
 package me.roundaround.custompaintings.client.gui.screen.editor.painting;
 
+import java.util.ArrayList;
 import java.util.function.Consumer;
 
 import me.roundaround.trove.client.gui.layout.linear.LinearLayoutWidget;
 import me.roundaround.trove.client.gui.util.GuiUtil;
+import me.roundaround.trove.observable.Subscription;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -21,6 +23,7 @@ public abstract class PaintingTab implements Tab {
   protected final LinearLayoutWidget layout = LinearLayoutWidget.vertical()
       .spacing(GuiUtil.PADDING)
       .padding(GuiUtil.PADDING);
+  protected final ArrayList<Subscription> subscriptions = new ArrayList<>();
 
   public PaintingTab(Minecraft client, State state, Component title) {
     this.client = client;
@@ -47,6 +50,11 @@ public abstract class PaintingTab implements Tab {
   @Override
   public Layout getLayout() {
     return this.layout;
+  }
+
+  public void clearSubscriptions() {
+    this.subscriptions.forEach(Subscription::close);
+    this.subscriptions.clear();
   }
 
   @Override

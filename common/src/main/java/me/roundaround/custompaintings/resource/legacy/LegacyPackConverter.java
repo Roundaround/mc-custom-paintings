@@ -1,387 +1,210 @@
 package me.roundaround.custompaintings.resource.legacy;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import me.roundaround.custompaintings.CustomPaintingsMod;
-import me.roundaround.custompaintings.client.texture.LoadingSprite;
+import me.roundaround.custompaintings.client.gui.screen.editor.PackData;
+import me.roundaround.custompaintings.client.gui.screen.editor.PackLoader;
 import me.roundaround.custompaintings.generated.Constants;
-import me.roundaround.custompaintings.mixin.SpriteLoaderAccessor;
-import me.roundaround.custompaintings.resource.MigrationResource;
-import me.roundaround.custompaintings.resource.PackIcons;
-import me.roundaround.custompaintings.resource.PackResource;
-import me.roundaround.custompaintings.resource.PaintingResource;
-import me.roundaround.custompaintings.resource.file.Image;
 import me.roundaround.custompaintings.resource.file.Metadata;
-import me.roundaround.custompaintings.resource.file.Pack;
 import me.roundaround.custompaintings.resource.file.PackReader;
-import me.roundaround.custompaintings.util.CustomId;
+import me.roundaround.custompaintings.resource.file.PackWriter;
 import me.roundaround.trove.util.PathAccessor;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.*;
-import net.minecraft.client.resources.metadata.animation.FrameSize;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
+import org.jetbrains.annotations.Nullable;
 
-import javax.imageio.ImageIO;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.nio.file.*;
-import java.nio.file.attribute.BasicFileAttributes;
-import java.util.*;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-import java.util.zip.ZipOutputStream;
 
-public class LegacyPackConverter {
-  private static final String CUSTOMPAINTINGS_JSON = "custompaintings.json";
-  private static final String ICON_PNG = "icon.png";
-
-  private static LegacyPackConverter instance = null;
-
-  private final HashSet<CustomId> spriteIds = new HashSet<>();
-  private final Executor ioExecutor = Util.ioPool();
-
-  private TextureAtlas atlas = null;
-  private Path globalOutDir = null;
-
-  private LegacyPackConverter() {
-  }
-
-  public static LegacyPackConverter getInstance() {
-    if (instance == null) {
-      instance = new LegacyPackConverter();
-    }
-    return instance;
-  }
-
-  public Identifier getAtlasId() {
-    if (this.atlas == null) {
-      return null;
-    }
-    return this.atlas.location();
-  }
-
-  public TextureAtlasSprite getMissingSprite() {
-    if (this.atlas == null) {
-      return null;
-    }
-    return this.atlas.getSprite(MissingTextureAtlasSprite.getLocation());
-  }
-
-  public TextureAtlasSprite getSprite(String packId) {
-    return this.getSprite(PackIcons.customId(packId));
-  }
-
-  public TextureAtlasSprite getSprite(CustomId id) {
-    if (this.atlas == null) {
-      return null;
-    }
-    if (!this.spriteIds.contains(id)) {
-      return this.getMissingSprite();
-    }
-    return this.atlas.getSprite(id.toIdentifier());
-  }
-
-  public Path getWorldOutDir() {
-    try {
-      Path path = PathAccessor.get().getPerWorldModDir(Constants.MOD_ID);
-      if (Files.notExists(path)) {
-        Files.createDirectories(path);
-      }
-      return path;
-    } catch (IOException e) {
-      CustomPaintingsMod.LOGGER.warn(e);
-      CustomPaintingsMod.LOGGER.warn("Failed to create output directory for legacy pack conversion.");
+/**
+ * Finds packs from before 3.0.0 in {@code resourcepacks/} and converts them through the editor's reader and
+ * writer. A converted pack records the legacy file's ID in {@code sourceLegacyPack}, which is how the scan
+ * knows it was converted.
+ */
+public final class LegacyPackConverter {
+  /** A legacy pack, how many of its paintings have no image, and its conversion in the folder scanned. */
+  public record Found(Metadata meta, int missingImages, @Nullable Path converted, @Nullable FileTime convertedAt) {
+    public Path path() {
+      return this.meta.path();
     }
 
-    return null;
-  }
-
-  public Path getGlobalOutDir() {
-    if (this.globalOutDir != null) {
-      return this.globalOutDir;
+    public String fileName() {
+      return this.meta.path().getFileName().toString();
     }
 
-    try {
-      Path path = PathAccessor.get()
-          .getGameDir()
-          .resolve("data")
-          .resolve(Constants.MOD_ID)
-          .resolve("converted");
-      if (Files.notExists(path)) {
-        Files.createDirectories(path);
-      }
-      this.globalOutDir = path;
-    } catch (IOException e) {
-      CustomPaintingsMod.LOGGER.warn(e);
-      CustomPaintingsMod.LOGGER.warn("Failed to create output directory for legacy pack conversion.");
+    public boolean isConverted() {
+      return this.converted != null;
     }
-
-    return this.globalOutDir;
   }
 
-  public CompletableFuture<Collection<Metadata>> checkForLegacyPacks(Minecraft client) {
+  public static CompletableFuture<List<Metadata>> checkForLegacyPacks(Minecraft client) {
     Path resourcePackDir = client.getResourcePackDirectory();
-    return CompletableFuture.supplyAsync(() -> this.checkForLegacyPackMetadata(resourcePackDir), this.ioExecutor);
+    return CompletableFuture.supplyAsync(() -> findLegacyPacks(resourcePackDir), Util.ioPool());
   }
 
-  public CompletableFuture<LegacyPackCheckResult> checkForLegacyPacksAndConvertedIds(Minecraft client) {
-    Path resourcePackDir = client.getResourcePackDirectory();
-    boolean isSinglePlayer = client.isLocalServer();
-
-    return CompletableFuture.supplyAsync(
-        () -> this.loadAllDataFromFiles(resourcePackDir, isSinglePlayer),
-        this.ioExecutor
-    ).thenApplyAsync(
-        (result) -> {
-          this.uploadIconsSpriteAtlas(client, result.metas());
-          return result;
-        }, client
-    );
-  }
-
-  private LegacyPackCheckResult loadAllDataFromFiles(Path resourcePackDir, boolean isSinglePlayer) {
-    Collection<Metadata> metas = this.checkForLegacyPackMetadata(resourcePackDir);
-    HashMap<String, Path> globalConvertedIds = this.lookUpConvertedPacks(this.getGlobalOutDir());
-    HashMap<String, Path> worldConvertedIds = isSinglePlayer ?
-        this.lookUpConvertedPacks(this.getWorldOutDir()) :
-        new HashMap<>();
-    return new LegacyPackCheckResult(metas, globalConvertedIds, worldConvertedIds);
-  }
-
-  private ArrayList<Metadata> checkForLegacyPackMetadata(Path resourcePackDir) {
+  public static List<Metadata> findLegacyPacks(Path resourcePackDir) {
     ArrayList<Metadata> metas = new ArrayList<>();
-
-    try (DirectoryStream<Path> directoryStream = Files.newDirectoryStream(resourcePackDir)) {
-      directoryStream.forEach((path) -> {
-        Metadata metadata = PackReader.readMetadata(path);
-        if (metadata == null) {
-          return;
-        }
-        metas.add(metadata);
-      });
-    } catch (IOException e) {
-      CustomPaintingsMod.LOGGER.warn(e);
-      CustomPaintingsMod.LOGGER.warn(
-          "Error while checking for legacy packs in the resource pack directory...exiting early.");
+    if (!Files.isDirectory(resourcePackDir)) {
+      return metas;
     }
-
+    try (DirectoryStream<Path> stream = Files.newDirectoryStream(resourcePackDir)) {
+      for (Path path : stream) {
+        if (!PackReader.isPackCandidate(path)) {
+          continue;
+        }
+        Metadata metadata = PackReader.readMetadata(path);
+        if (metadata != null && metadata.isLegacy()) {
+          metas.add(metadata);
+        }
+      }
+    } catch (IOException e) {
+      CustomPaintingsMod.LOGGER.warn("Error while checking for legacy packs in {}", resourcePackDir, e);
+    }
+    metas.sort(Comparator.comparing((Metadata meta) -> meta.path().getFileName().toString(),
+        String.CASE_INSENSITIVE_ORDER));
     return metas;
   }
 
-  private HashMap<String, Path> lookUpConvertedPacks(Path directory) {
-    HashMap<String, Path> map = new HashMap<>();
-
-    try (DirectoryStream<Path> directoryStream = Files.newDirectoryStream(directory)) {
-      directoryStream.forEach((path) -> {
+  /** The legacy packs in {@code resourcePackDir}, each matched with its conversion in {@code outputDir}. */
+  public static List<Found> scan(Path resourcePackDir, @Nullable Path outputDir) {
+    Map<String, Path> converted = outputDir == null ? Map.of() : findConverted(outputDir);
+    ArrayList<Found> found = new ArrayList<>();
+    for (Metadata meta : findLegacyPacks(resourcePackDir)) {
+      int missing;
+      try {
+        missing = PackReader.countMissingImages(meta);
+      } catch (IOException e) {
+        CustomPaintingsMod.LOGGER.warn("Couldn't check the images of legacy pack {}", meta.path(), e);
+        missing = 0;
+      }
+      Path output = converted.get(meta.fileUid().stringValue());
+      FileTime convertedAt = null;
+      if (output != null) {
         try {
-          BasicFileAttributes fileAttributes = Files.readAttributes(
-              path,
-              BasicFileAttributes.class,
-              LinkOption.NOFOLLOW_LINKS
-          );
-
-          String packFileUid = null;
-          if (fileAttributes.isDirectory()) {
-            packFileUid = this.readPackFileUidFromDirectory(path);
-          } else if (fileAttributes.isRegularFile()) {
-            packFileUid = this.readPackFileUidFromZip(path);
-          }
-
-          if (packFileUid != null) {
-            map.put(packFileUid, path);
-          }
+          convertedAt = Files.getLastModifiedTime(output);
         } catch (IOException ignored) {
         }
-      });
-    } catch (IOException e) {
-      CustomPaintingsMod.LOGGER.warn(e);
-      CustomPaintingsMod.LOGGER.warn("Error while looking up list of already-converted packs...exiting early.");
+      }
+      found.add(new Found(meta, missing, output, convertedAt));
     }
+    return found;
+  }
 
+  /** The packs in {@code dir} converted from a legacy pack, by that legacy file's ID. */
+  public static Map<String, Path> findConverted(Path dir) {
+    HashMap<String, Path> map = new HashMap<>();
+    if (!Files.isDirectory(dir)) {
+      return map;
+    }
+    try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir)) {
+      for (Path path : stream) {
+        if (!PackReader.isPackCandidate(path)) {
+          continue;
+        }
+        String source = Files.isDirectory(path) ? readSourceFromFolder(path) : readSourceFromZip(path);
+        if (source != null && !source.isBlank()) {
+          map.put(source, path);
+        }
+      }
+    } catch (IOException e) {
+      CustomPaintingsMod.LOGGER.warn("Error while looking up already-converted packs in {}", dir, e);
+    }
     return map;
   }
 
-  private String readPackFileUidFromDirectory(Path path) {
-    SourceLegacyPackWrapper parsed;
-    try {
-      parsed = CustomPaintingsMod.GSON.fromJson(
-          Files.newBufferedReader(path.resolve(CUSTOMPAINTINGS_JSON)),
-          SourceLegacyPackWrapper.class
-      );
+  /** Where converted packs went before the editor: {@code data/custompaintings/converted/}. */
+  public static Path convertedPacksDir() {
+    return PathAccessor.get()
+        .getGameDir()
+        .resolve("data")
+        .resolve(Constants.MOD_ID)
+        .resolve("converted")
+        .toAbsolutePath()
+        .normalize();
+  }
+
+  /** The legacy file's name as a .zip in {@code dir}, numbered when another pack already has that name. */
+  public static Path outputPath(Path dir, Path legacyPack) {
+    String name = legacyPack.getFileName().toString();
+    if (Files.isRegularFile(legacyPack) && name.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+      name = name.substring(0, name.length() - 4);
+    }
+    Path target = dir.resolve(name + ".zip");
+    for (int i = 2; Files.exists(target); i++) {
+      target = dir.resolve(name + "_" + i + ".zip");
+    }
+    return target;
+  }
+
+  /**
+   * Converts the legacy pack at {@code source} into a .zip at {@code target} as is, replacing whatever is
+   * there and keeping it as a backup. Paintings with no image are left out.
+   */
+  public static LegacyPackConvertResult convert(Path source, Path target) throws IOException {
+    PackData pack = PackLoader.load(source).pack();
+    ArrayList<PackData.Painting> kept = new ArrayList<>();
+    ArrayList<String> skipped = new ArrayList<>();
+    for (PackData.Painting painting : pack.paintings()) {
+      if (painting.image() == null) {
+        CustomPaintingsMod.LOGGER.warn("Leaving out painting \"{}\" while converting legacy pack {}: it has no image",
+            painting.id(), source.getFileName());
+        skipped.add(painting.id());
+      } else {
+        kept.add(painting);
+      }
+    }
+    PackData converted = pack.withPaintings(kept);
+    Files.createDirectories(target.toAbsolutePath().getParent());
+    PackWriter.writeReplacing(target, PackWriter.Format.ZIP, converted.toJson(false), converted.iconFile(),
+        converted.imageFiles(), true);
+    return new LegacyPackConvertResult(target, List.copyOf(skipped));
+  }
+
+  private static @Nullable String readSourceFromFolder(Path path) {
+    try (Reader reader = Files.newBufferedReader(path.resolve(PackWriter.CUSTOMPAINTINGS_JSON))) {
+      return readSource(reader);
     } catch (Exception e) {
       return null;
     }
-    return parsed.sourceLegacyPack();
   }
 
-  private String readPackFileUidFromZip(Path path) {
+  private static @Nullable String readSourceFromZip(Path path) {
     try (ZipFile zip = new ZipFile(path.toFile())) {
-      ZipEntry jsonEntry = zip.getEntry(CUSTOMPAINTINGS_JSON);
-      if (jsonEntry == null) {
+      ZipEntry entry = zip.getEntry(PackWriter.CUSTOMPAINTINGS_JSON);
+      if (entry == null) {
         return null;
       }
-
-      SourceLegacyPackWrapper parsed;
-      try (InputStream stream = zip.getInputStream(jsonEntry)) {
-        parsed = CustomPaintingsMod.GSON.fromJson(new InputStreamReader(stream), SourceLegacyPackWrapper.class);
-      } catch (Exception ignored) {
-        return null;
+      try (InputStream stream = zip.getInputStream(entry)) {
+        return readSource(new InputStreamReader(stream, StandardCharsets.UTF_8));
       }
-
-      return parsed.sourceLegacyPack();
-    } catch (IOException e) {
+    } catch (Exception e) {
       return null;
     }
   }
 
-  private void uploadIconsSpriteAtlas(Minecraft client, Collection<Metadata> metas) {
-    this.atlas = new TextureAtlas(Identifier.fromNamespaceAndPath(
-        Constants.MOD_ID,
-        "textures/atlas/legacy_pack_icons.png"
-    ));
-    client.getTextureManager().register(this.atlas.location(), this.atlas);
-
-    List<SpriteContents> spriteContents = new ArrayList<>();
-    spriteContents.add(MissingTextureAtlasSprite.create());
-    metas.forEach((meta) -> {
-      if (meta.icon() == null) {
-        return;
-      }
-      CustomId id = PackIcons.customId(meta.pack().id());
-      this.spriteIds.add(id);
-      spriteContents.add(getIconSpriteContents(id.toIdentifier(), meta.icon()));
-    });
-    this.atlas.upload(((SpriteLoaderAccessor) SpriteLoader.create(this.atlas)).invokeStitch(
-        spriteContents,
-        0,
-        Util.backgroundExecutor()
-    ));
+  private static @Nullable String readSource(Reader reader) {
+    SourceLegacyPack parsed = CustomPaintingsMod.GSON.fromJson(reader, SourceLegacyPack.class);
+    return parsed == null ? null : parsed.sourceLegacyPack();
   }
 
-  public CompletableFuture<LegacyPackConvertResult> convertPack(Metadata meta, Path path) {
-    return CompletableFuture.supplyAsync(
-        () -> {
-          Pack legacyPack = meta.pack();
-
-          HashMap<CustomId, Image> images = new HashMap<>();
-          if (meta.icon() != null) {
-            images.put(PackIcons.customId(legacyPack.id()), meta.icon());
-          }
-          images.putAll(PackReader.readPaintingImages(meta));
-
-          HashMap<String, PaintingResource> paintings = new HashMap<>();
-          HashMap<String, MigrationResource> migrations = new HashMap<>();
-          ArrayList<String> skippedPaintings = new ArrayList<>();
-
-          legacyPack.paintings().forEach((legacyPainting) -> {
-            if (!images.containsKey(new CustomId(legacyPack.id(), legacyPainting.id()))) {
-              CustomPaintingsMod.LOGGER.warn(
-                  "Skipping painting \"{}\" while converting legacy pack {} because it has no image",
-                  legacyPainting.id(),
-                  meta.fileUid().filename()
-              );
-              skippedPaintings.add(legacyPainting.id());
-              return;
-            }
-            paintings.put(
-                legacyPainting.id(), new PaintingResource(
-                    legacyPainting.id(),
-                    legacyPainting.name(),
-                    legacyPainting.artist(),
-                    legacyPainting.height(),
-                    legacyPainting.width()
-                )
-            );
-          });
-
-          legacyPack.migrations().forEach((legacyMigration) -> {
-            List<List<String>> pairs = legacyMigration.pairs().stream().map(List::copyOf).toList();
-            migrations.put(
-                legacyMigration.id(),
-                new MigrationResource(legacyMigration.id(), legacyMigration.description(), pairs)
-            );
-          });
-
-          PackResource pack = new PackResource(
-              1,
-              legacyPack.id(),
-              legacyPack.name(),
-              legacyPack.description(),
-              meta.fileUid().stringValue(),
-              List.copyOf(paintings.values()),
-              List.copyOf(migrations.values())
-          );
-
-          try {
-            Files.createDirectories(path.getParent());
-            if (Files.exists(path)) {
-              Path backup = path.resolveSibling(path.getFileName().toString() + "_old");
-              if (Files.exists(backup)) {
-                Files.delete(backup);
-              }
-              Files.move(path, backup);
-            }
-          } catch (IOException e) {
-            return LegacyPackConvertResult.failed();
-          }
-
-          try (
-              FileOutputStream fos = new FileOutputStream(path.toFile()); ZipOutputStream zos = new ZipOutputStream(fos)
-          ) {
-            writeCustomPaintingsJson(zos, pack);
-
-            CustomId iconId = PackIcons.customId(pack.id());
-            if (images.containsKey(iconId)) {
-              writeImage(zos, ICON_PNG, images.get(iconId));
-            }
-
-            for (PaintingResource painting : pack.paintings()) {
-              CustomId paintingId = new CustomId(pack.id(), painting.id());
-              if (images.containsKey(paintingId)) {
-                writeImage(zos, "images/" + painting.id() + ".png", images.get(paintingId));
-              }
-            }
-          } catch (IOException e) {
-            CustomPaintingsMod.LOGGER.warn(
-                "Failed to automatically convert legacy painting pack {}",
-                meta.fileUid().filename()
-            );
-            return LegacyPackConvertResult.failed();
-          }
-
-          return new LegacyPackConvertResult(true, List.copyOf(skippedPaintings));
-        }, this.ioExecutor
-    );
+  private record SourceLegacyPack(String sourceLegacyPack) {
   }
 
-  private static SpriteContents getIconSpriteContents(Identifier id, Image image) {
-    if (image == null || image.isEmpty()) {
-      return LoadingSprite.generate(id, 16, 16);
-    }
-    NativeImage nativeImage = image.toNativeImage();
-    return new SpriteContents(id, new FrameSize(image.width(), image.height()), nativeImage);
-  }
-
-  private static void writeCustomPaintingsJson(ZipOutputStream zos, PackResource pack) throws IOException {
-    ZipEntry entry = new ZipEntry(CUSTOMPAINTINGS_JSON);
-    zos.putNextEntry(entry);
-
-    String content = CustomPaintingsMod.GSON.toJson(pack);
-    byte[] bytes = content.getBytes();
-    zos.write(bytes, 0, bytes.length);
-    zos.closeEntry();
-  }
-
-  private static void writeImage(ZipOutputStream zos, String path, Image image) throws IOException {
-    ZipEntry entry = new ZipEntry(path);
-    zos.putNextEntry(entry);
-    ImageIO.write(image.toBufferedImage(), "png", zos);
-  }
-
-  private record SourceLegacyPackWrapper(String sourceLegacyPack) {
+  private LegacyPackConverter() {
   }
 }

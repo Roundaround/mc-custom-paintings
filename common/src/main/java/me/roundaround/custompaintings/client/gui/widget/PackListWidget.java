@@ -2,7 +2,6 @@ package me.roundaround.custompaintings.client.gui.widget;
 
 import me.roundaround.custompaintings.client.registry.ClientPaintingRegistry;
 import me.roundaround.custompaintings.entity.decoration.painting.PackData;
-import me.roundaround.custompaintings.resource.PackIcons;
 import me.roundaround.trove.client.gui.layout.linear.LinearLayoutWidget;
 import me.roundaround.trove.client.gui.layout.screen.ThreeSectionLayoutWidget;
 import me.roundaround.trove.client.gui.util.GuiUtil;
@@ -80,8 +79,7 @@ public class PackListWidget extends NarratableEntryListWidget<PackListWidget.Ent
       );
 
       layout.add(
-          SpriteWidget.create(ClientPaintingRegistry.getInstance()
-              .getSprite(PackIcons.customId(this.pack.id()))),
+          SpriteWidget.create(ClientPaintingRegistry.getInstance().getPackIcon(this.pack.id())),
           (parent, self) -> self.setSize(this.getIconWidth(), this.getIconHeight())
       );
 

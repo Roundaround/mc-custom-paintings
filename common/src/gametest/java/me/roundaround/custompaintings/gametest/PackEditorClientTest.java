@@ -1,7 +1,10 @@
 package me.roundaround.custompaintings.gametest;
 
 import me.roundaround.allay.api.gametest.ClientGameTest;
-import me.roundaround.custompaintings.client.gui.screen.editor.ZeroScreen;
+import me.roundaround.custompaintings.client.gui.screen.editor.UnsavedChangesScreen;
+import me.roundaround.custompaintings.client.gui.screen.editor.EditorFiles;
+import me.roundaround.custompaintings.client.gui.screen.editor.EditorTextures;
+import me.roundaround.custompaintings.client.gui.screen.editor.StartScreen;
 import me.roundaround.custompaintings.client.gui.screen.editor.pack.PackScreen;
 import me.roundaround.custompaintings.client.gui.screen.editor.pack.State;
 import me.roundaround.custompaintings.client.gui.screen.editor.painting.PaintingScreen;
@@ -41,15 +44,16 @@ public class PackEditorClientTest implements ClientTest {
   @Override
   public void runTest(ClientTestContext context) {
     Path pack = writePack(context);
+    context.onCleanup(() -> EditorFiles.removeRecent(pack));
 
     // The first test can start while the initial resource load is still running; when it finishes,
     // the client replaces whatever screen is open with the title screen.
     context.waitFor((mc) -> mc.gui.overlay() == null && mc.gui.screen() instanceof TitleScreen);
 
-    context.setScreen(() -> new ZeroScreen(new ScreenParent(new TitleScreen()), context.minecraft()));
-    context.waitForScreen(ZeroScreen.class);
+    context.setScreen(() -> new StartScreen(new ScreenParent(new TitleScreen()), context.minecraft()));
+    context.waitForScreen(StartScreen.class);
     context.runOnClient((mc) -> {
-      check(mc.gui.screen() instanceof ZeroScreen, "the editor start screen is still open");
+      check(mc.gui.screen() instanceof StartScreen, "the editor start screen is still open");
       mc.gui.screen().onFilesDrop(List.of(pack));
     });
     context.waitForScreen(PackScreen.class);
@@ -60,7 +64,6 @@ public class PackEditorClientTest implements ClientTest {
 
     int observers = paintingsObserverCount(context);
     for (int trip = 0; trip < 2; trip++) {
-      // A new PackScreen opens on its first tab.
       selectTab(context, "Paintings");
       context.clickWidget(imageButtons(context).getFirst());
       context.waitForScreen(PaintingScreen.class);
@@ -85,23 +88,29 @@ public class PackEditorClientTest implements ClientTest {
     context.waitTicks(1);
     checkHeldTextures(context, 2, "reordering keeps exactly one reference per thumbnail texture");
 
-    // The missing painting stays last; its image file was never written.
+    // The missing painting stays last; its image file was never written, so the image tools are off.
     context.clickWidget(imageButtons(context).getLast());
     context.waitForScreen(PaintingScreen.class);
     selectTab(context, "Image");
-    context.clickButton("Invert");
-    context.waitTicks(2);
+    check(context.widgets(Button.class)
+            .stream()
+            .filter((button) -> button.getMessage().getString().equals("Invert"))
+            .noneMatch((button) -> button.active),
+        "Invert is off for a painting with no image");
+    check(context.widgets(Button.class)
+            .stream()
+            .anyMatch((button) -> button.active && button.getMessage().getString().equals("Replace…")),
+        "Replace… stays on, to give it an image");
     context.clickButton("Cancel");
     context.waitForScreen(PackScreen.class);
 
-    // The label reads "Done *" while the pack has unsaved changes.
-    context.clickWidget(context.widgets(Button.class)
-        .stream()
-        .filter((button) -> button.getMessage().getString().startsWith("Done"))
-        .findFirst()
-        .orElseThrow(() -> new GameTestAssertionException("no Done button on the pack screen")));
-    context.waitForScreen(ZeroScreen.class);
-    checkHeldTextures(context, 0, "closing the editor releases every thumbnail texture");
+    // The reorder left unsaved changes, so Close asks first.
+    context.clickButton("Close");
+    context.waitForScreen(UnsavedChangesScreen.class);
+    context.clickButton("Don't save");
+    context.waitForScreen(StartScreen.class);
+    checkHeldTextures(context, startScreenIcons(context),
+        "closing the editor releases every thumbnail texture, leaving only the start screen's pack icons");
 
     context.returnToTitle();
   }
@@ -175,15 +184,21 @@ public class PackEditorClientTest implements ClientTest {
     });
   }
 
+  private static int startScreenIcons(ClientTestContext context) {
+    return context.computeOnClient((mc) -> (int) ((StartScreen) mc.gui.screen()).getList()
+        .children()
+        .stream()
+        .filter((entry) -> entry instanceof StartScreen.PackEntry)
+        .map((entry) -> ((StartScreen.PackEntry) entry).getPack().icon())
+        .filter((icon) -> icon != null && !icon.isEmpty())
+        .map(EditorTextures::textureId)
+        .distinct()
+        .count());
+  }
+
   private static void checkHeldTextures(ClientTestContext context, int expected, String message) {
-    Map<?, ?> refCounts = context.computeOnClient((mc) -> {
-      try {
-        Class<?> textureManager = Class.forName(State.class.getName() + "$TextureManager");
-        return Map.copyOf((Map<?, ?>) readField(null, textureManager, "refCounts"));
-      } catch (ClassNotFoundException e) {
-        throw new GameTestAssertionException("pack editor texture manager not found", e);
-      }
-    });
+    Map<?, ?> refCounts = context.computeOnClient(
+        (mc) -> Map.copyOf((Map<?, ?>) readField(null, EditorTextures.class, "refCounts")));
     check(refCounts.size() == expected && refCounts.values().stream().allMatch((count) -> count.equals(1)),
         message + "; ref counts: " + refCounts);
   }
