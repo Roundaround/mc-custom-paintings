@@ -467,7 +467,7 @@ public class PaintingsTab extends PackTab {
           TextButton more = new TextButton(this.font, Component.empty(), IssueMarks.NOTICE_COLOR, showProblems);
           this.problemButton = line.add(new TextButton(this.font, Component.empty(), GuiUtil.LABEL_COLOR, showProblems),
               (parent, self) -> self.setWidth(Math.max(0, parent.getWidth() - more.getWidth()
-                  - (more.visible ? parent.getSpacing() : 0))));
+                  - (more.isVisible() ? parent.getSpacing() : 0))));
           this.moreButton = line.add(more);
           textSection.add(line, (parent, self) -> self.setWidth(parent.getWidth()));
         } else {
@@ -596,7 +596,7 @@ public class PaintingsTab extends PackTab {
         problemButton.setTooltip(tooltip);
         moreButton.setMessage(more);
         moreButton.setWidth(this.font.width(more));
-        moreButton.visible = problems.size() > 1;
+        moreButton.setVisible(problems.size() > 1);
         moreButton.setTooltip(tooltip);
       }
 
@@ -622,8 +622,8 @@ public class PaintingsTab extends PackTab {
       }
 
       @Override
-      protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.renderContent(context, mouseX, mouseY, delta);
+      protected void renderContent(GuiGraphicsExtractor context) {
+        super.renderContent(context);
         IssueMarks.drawMark(context, this.imageSeverity, this.imageButton.getImageBounds().left(),
             this.imageButton.getImageBounds().top());
       }

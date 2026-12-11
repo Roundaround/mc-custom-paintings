@@ -476,8 +476,8 @@ public class ImportReviewScreen extends EditorScreen {
       }
 
       @Override
-      protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.renderContent(context, mouseX, mouseY, delta);
+      protected void renderContent(GuiGraphicsExtractor context) {
+        super.renderContent(context);
         IssueMarks.drawMark(context, this.imageSeverity, this.thumbnail.getImageBounds().left(),
             this.thumbnail.getImageBounds().top());
       }

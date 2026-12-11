@@ -49,7 +49,7 @@ import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -667,14 +667,14 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
     }
 
     @Override
-    protected void renderEntries(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    protected void renderEntries(GuiGraphicsExtractor context) {
       Font textRenderer = this.client.font;
       Component tile = Component.empty().append(this.title).withStyle(ChatFormatting.UNDERLINE, ChatFormatting.BOLD);
       int centerX = this.getX() + this.getWidth() / 2;
       int posY = (this.getY() + this.getContentTop() - textRenderer.lineHeight) / 2;
       GuiUtil.drawText(context, textRenderer, tile, centerX, posY, CommonColors.WHITE, false, 0, Alignment.CENTER);
 
-      super.renderEntries(context, mouseX, mouseY, delta);
+      super.renderEntries(context);
     }
 
     /** Rows the screen adds per pack, and after the packs; both are asked again on every refresh. */
@@ -881,13 +881,10 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
 
         this.button = this.addDrawable(new DrawableWidget() {
           @Override
-          protected void extractWidgetRenderState(
-              @NotNull GuiGraphicsExtractor context,
-              int mouseX,
-              int mouseY,
-              float delta
-          ) {
+          protected void extractWidgetRenderState(@NotNull GuiGraphicsExtractor context) {
             PackEntry that = PackEntry.this;
+            int mouseX = context.mouseX();
+            int mouseY = context.mouseY();
             if (!that.isMouseOver(mouseX, mouseY) && !that.isFocused()) {
               return;
             }
@@ -895,7 +892,7 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
             Identifier buttonTexture = this.isHovered() ? that.highlightedButtonTexture : that.buttonTexture;
             context.fill(this.getX(), this.getY(), this.getRight(), this.getBottom(), -1601138544);
             context.blitSprite(
-                RenderPipelines.GUI_TEXTURED,
+                GuiPipeline.TEXTURED,
                 buttonTexture,
                 this.getX(),
                 this.getY(),

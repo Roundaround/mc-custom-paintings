@@ -281,7 +281,7 @@ public class MigrationsScreen extends Screen {
             .disableIconDim()
             .tooltip(initialStatus.getTooltip())
             .build());
-        this.statusButton.visible = initialStatus != Status.NONE;
+        this.statusButton.setVisible(initialStatus != Status.NONE);
         this.statusButton.active = false;
 
         layout.visitWidgets(this::addDrawableChild);
@@ -326,7 +326,7 @@ public class MigrationsScreen extends Screen {
         this.runButton.setLoading(false);
 
         Status status = Status.of(succeeded);
-        this.statusButton.visible = status != Status.NONE;
+        this.statusButton.setVisible(status != Status.NONE);
         this.statusButton.setTexture(status.getTexture());
         this.statusButton.setMessage(status.getButtonLabel());
         this.statusButton.setTooltip(Tooltip.create(status.getTooltip()));

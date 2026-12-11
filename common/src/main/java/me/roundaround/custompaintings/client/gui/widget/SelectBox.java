@@ -5,7 +5,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.InputWithModifiers;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.CommonColors;
@@ -63,14 +63,14 @@ public class SelectBox extends AbstractButton {
   }
 
   @Override
-  protected void extractContents(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-    boolean highlighted = this.isHoveredOrFocused();
+  protected void extractContents(GuiGraphicsExtractor context) {
+    boolean highlighted = this.isHighlighted();
     Identifier sprite = this.selected
         ? (highlighted ? SELECTED_HIGHLIGHTED_SPRITE : SELECTED_SPRITE)
         : (highlighted ? HIGHLIGHTED_SPRITE : SPRITE);
     int x = this.getX();
     int y = this.getY() + (this.getHeight() - SIZE) / 2;
-    context.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, SIZE, SIZE);
+    context.blitSprite(GuiPipeline.TEXTURED, sprite, x, y, SIZE, SIZE);
     if (this.partial && !this.selected) {
       context.fill(x + 4, y + 7, x + SIZE - 4, y + SIZE - 7, this.active ? CommonColors.WHITE : CommonColors.GRAY);
     }

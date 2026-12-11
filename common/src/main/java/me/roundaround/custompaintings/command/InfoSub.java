@@ -1,9 +1,10 @@
 package me.roundaround.custompaintings.command;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import me.roundaround.custompaintings.command.suggestion.PackIdSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import me.roundaround.custompaintings.entity.decoration.painting.PackData;
 import me.roundaround.custompaintings.server.registry.ServerPaintingRegistry;
 import me.roundaround.custompaintings.util.StringUtil;
@@ -21,13 +22,13 @@ public class InfoSub {
 
   public static LiteralArgumentBuilder<CommandSourceStack> build() {
     return Commands.literal("info")
-        .then(Commands.argument("id", StringArgumentType.word())
-            .suggests(new PackIdSuggestionProvider())
+        .then(Commands.argument("id", StringArgument.word())
+            .suggests(SuggestionProviders.serverOnly(new PackIdSuggestionProvider()))
             .executes(InfoSub::execute));
   }
 
   private static int execute(CommandContext<CommandSourceStack> context) {
-    String id = StringArgumentType.getString(context, "id");
+    String id = StringArgument.getString(context, "id");
     PackData pack = ServerPaintingRegistry.getInstance().getPacks().get(id);
     if (pack == null) {
       context.getSource().sendFailure(Component.translatable("custompaintings.commands.info.notFound", id));

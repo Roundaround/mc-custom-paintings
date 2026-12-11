@@ -81,8 +81,7 @@ public final class ItemManager {
 
   private ItemManager(Minecraft client) {
     this.client = client;
-    this.atlas = new TextureAtlas(PAINTING_ITEM_TEXTURE_ID);
-    this.client.getTextureManager().register(this.atlas.location(), this.atlas);
+    this.atlas = new TextureAtlas(this.client.getTextureManager(), PAINTING_ITEM_TEXTURE_ID);
 
     ClientLifecycle.onStop(() -> {
       if (Minecraft.getInstance() == this.client) {

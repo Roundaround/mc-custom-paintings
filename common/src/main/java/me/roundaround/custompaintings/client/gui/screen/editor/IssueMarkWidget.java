@@ -14,7 +14,7 @@ public class IssueMarkWidget extends DrawableWidget {
   }
 
   @Override
-  public void extractWidgetRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+  public void extractWidgetRenderState(GuiGraphicsExtractor context) {
     IssueMarks.drawMark(context, this.severity, this.getX(), this.getY() - 2);
   }
 }

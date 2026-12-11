@@ -52,8 +52,10 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.tabs.TabManager;
 import net.minecraft.client.gui.components.tabs.MenuTabBar;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -80,7 +82,7 @@ public class PaintingScreen extends EditorScreen {
       (child) -> this.removeWidget(child));
   private final Consumer<PackData.Painting> saveCallback;
   private final State state;
-  private DynamicTexture texture;
+  private TextureResources texture;
   private final Subject<IntRect> imageRegionBounds = Subject.of(null);
   private final Subject<Boolean> showBackground = Subject.of(true);
   private final EditorTextures.Holder originalTexture = new EditorTextures.Holder();
@@ -118,8 +120,7 @@ public class PaintingScreen extends EditorScreen {
       }
     }
     this.state = new State(painting, otherIds, targetScale, (id) -> VanillaPaintings.texture(client, id));
-    this.texture = new DynamicTexture(() -> "Image Editor", getNativeImage(painting.image()));
-    this.minecraft.getTextureManager().register(IMAGE_TEXTURE, this.texture);
+    this.uploadImage(painting.image());
   }
 
   @Override
@@ -129,9 +130,9 @@ public class PaintingScreen extends EditorScreen {
     this.tabs.add(new DetailsTab(this.minecraft, this.state));
     this.tabs.add(new ImageTab(this.minecraft, this.state, this));
     this.tabs.add(new FrameTab(this.minecraft, this.state));
-    this.tabNavigation = MenuTabBar.builder(this.tabManager, this.width)
-        .addTabs(this.tabs.toArray(PaintingTab[]::new))
-        .build();
+    MenuTabBar.Builder tabBar = MenuTabBar.builder(this.tabManager, this.width);
+    this.tabs.forEach((tab) -> tabBar.addTab(tab.getTabTitle(), tab));
+    this.tabNavigation = tabBar.build();
     this.addRenderableWidget(this.tabNavigation);
 
     this.layout.getBody()
@@ -222,16 +223,7 @@ public class PaintingScreen extends EditorScreen {
     this.repositionElements();
 
     this.subscriptions.add(this.state.image.subscribe((image) -> {
-      NativeImage pixels = getNativeImage(image);
-      NativeImage current = this.texture.getPixels();
-      if (current != null && current.getWidth() == pixels.getWidth() && current.getHeight() == pixels.getHeight()) {
-        this.texture.setPixels(pixels);
-        this.texture.upload();
-      } else {
-        // A GPU texture's size is fixed, so a resized image needs a new one; register closes the old.
-        this.texture = new DynamicTexture(() -> "Image Editor", pixels);
-        this.minecraft.getTextureManager().register(IMAGE_TEXTURE, this.texture);
-      }
+      this.uploadImage(image);
       this.repositionElements();
     }));
 
@@ -315,6 +307,24 @@ public class PaintingScreen extends EditorScreen {
     this.originalTexture.close();
     this.minecraft.getTextureManager().release(IMAGE_TEXTURE);
     this.texture.close();
+  }
+
+  private void uploadImage(Image image) {
+    try (NativeImage pixels = getNativeImage(image)) {
+      if (this.texture != null
+          && this.texture.texture().getWidth(0) == pixels.getWidth()
+          && this.texture.texture().getHeight(0) == pixels.getHeight()) {
+        pixels.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), this.texture.texture());
+        return;
+      }
+      // A GPU texture's size is fixed, so a resized image needs a new one.
+      TextureResources old = this.texture;
+      this.texture = TextureResources.from2dImage(() -> "Image Editor", pixels);
+      this.minecraft.getTextureManager().registerProvider(IMAGE_TEXTURE, new ExternalTextureProvider(this.texture));
+      if (old != null) {
+        old.close();
+      }
+    }
   }
 
   public State getState() {
@@ -403,7 +413,7 @@ public class PaintingScreen extends EditorScreen {
     }
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor context) {
       if (PaintingScreen.this.imageBounds == null) {
         return;
       }
@@ -436,7 +446,7 @@ public class PaintingScreen extends EditorScreen {
       float shadow1Size = 2f * pixelsPerBlock / 16; // 2 "block pixels"
       GuiUtil.drawSpriteNineSliced(
           context,
-          RenderPipelines.GUI_TEXTURED,
+          GuiPipeline.TEXTURED,
           SHADOW_TEXTURE,
           Math.round(PaintingScreen.this.imageBounds.left() - shadow1Size),
           Math.round(PaintingScreen.this.imageBounds.top() - shadow1Size),
@@ -450,7 +460,7 @@ public class PaintingScreen extends EditorScreen {
       float shadow2Size = 1.25f * pixelsPerBlock / 16; // 1.25 "block pixels"
       GuiUtil.drawSpriteNineSliced(
           context,
-          RenderPipelines.GUI_TEXTURED,
+          GuiPipeline.TEXTURED,
           SHADOW_TEXTURE,
           Math.round(PaintingScreen.this.imageBounds.left() - shadow2Size),
           Math.round(PaintingScreen.this.imageBounds.top() - shadow2Size),
@@ -513,7 +523,7 @@ public class PaintingScreen extends EditorScreen {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    protected void extractContents(GuiGraphicsExtractor context) {
       this.extractDefaultSprite(context);
       this.extractDefaultLabel(context.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
     }

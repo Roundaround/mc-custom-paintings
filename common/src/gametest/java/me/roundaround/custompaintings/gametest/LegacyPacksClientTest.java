@@ -146,7 +146,7 @@ public class LegacyPacksClientTest implements ClientTest {
   private static LabelWidget labelContaining(ClientTestContext context, String text) {
     return context.widgets(LabelWidget.class)
         .stream()
-        .filter((label) -> label.visible && label.getText().getString().contains(text))
+        .filter((label) -> label.isVisible() && label.getText().getString().contains(text))
         .findFirst()
         .orElse(null);
   }
@@ -175,7 +175,7 @@ public class LegacyPacksClientTest implements ClientTest {
   private static AbstractWidget widget(ClientTestContext context, String message) {
     return context.widgets(AbstractWidget.class)
         .stream()
-        .filter((widget) -> widget.visible && widget.getMessage().getString().equals(message))
+        .filter((widget) -> widget.isVisible() && widget.getMessage().getString().equals(message))
         .findFirst()
         .orElseThrow(() -> new GameTestAssertionException("no " + message + " among " + context.widgets(
             AbstractWidget.class).stream().map((w) -> w.getMessage().getString()).toList()));

@@ -83,8 +83,8 @@ public class IssueEntry extends ParentElementEntryListWidget.Entry {
   }
 
   @Override
-  protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-    super.renderContent(context, mouseX, mouseY, delta);
+  protected void renderContent(GuiGraphicsExtractor context) {
+    super.renderContent(context);
     IssueMarks.drawMark(context, this.severity, this.getContentLeft(), this.getContentTop() - 2);
   }
 

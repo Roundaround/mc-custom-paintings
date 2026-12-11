@@ -307,7 +307,7 @@ public class SaveAsScreen extends EditorScreen {
 
   private void onFolderChanged() {
     boolean choosing = this.destination == Destination.FOLDER;
-    this.browseButton.visible = choosing;
+    this.browseButton.setVisible(choosing);
     this.folderLabel.setText(switch (this.destination) {
       case THIS_WORLD -> Component.translatable("custompaintings.editor.saveAs.worldFolder");
       case LIBRARY -> Component.translatable("custompaintings.editor.saveAs.libraryFolder");
@@ -375,7 +375,7 @@ public class SaveAsScreen extends EditorScreen {
     });
     // Hidden rather than removed, so it keeps its space and nothing moves when the format changes.
     if (this.removeOldBox != null) {
-      this.removeOldBox.visible = formatChanged;
+      this.removeOldBox.setVisible(formatChanged);
     }
     this.saveButton.active = canSave;
     this.layout.arrangeElements();

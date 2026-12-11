@@ -5,7 +5,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.toasts.Toast;
 import net.minecraft.client.gui.components.toasts.ToastManager;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.CommonColors;
@@ -85,7 +85,7 @@ public class DownloadProgressToast implements Toast {
 
   @Override
   public void extractRenderState(GuiGraphicsExtractor context, @NotNull Font textRenderer, long time) {
-    context.blitSprite(RenderPipelines.GUI_TEXTURED, TEXTURE, 0, 0, this.width(), this.height());
+    context.blitSprite(GuiPipeline.TEXTURED, TEXTURE, 0, 0, this.width(), this.height());
     this.drawText(context, textRenderer);
     this.drawProgressBar(context, time);
   }

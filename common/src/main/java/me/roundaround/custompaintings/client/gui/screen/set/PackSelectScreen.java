@@ -54,7 +54,7 @@ public class PackSelectScreen extends BaseSetPaintingScreen {
     this.state.setCurrentPack(id);
     Objects.requireNonNull(this.minecraft)
         .getSoundManager()
-        .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1f));
+        .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
     Objects.requireNonNull(this.minecraft).gui.setScreen(new PaintingSelectScreen(this.state));
   }
 }

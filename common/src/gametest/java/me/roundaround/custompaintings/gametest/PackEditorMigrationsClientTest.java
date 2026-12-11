@@ -29,7 +29,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.tabs.Tab;
+import net.minecraft.client.gui.components.TabButton;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.components.tabs.TabNavigationBar;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -257,7 +258,7 @@ public class PackEditorMigrationsClientTest implements ClientTest {
   private static AbstractWidget widget(ClientTestContext context, String message) {
     return context.widgets(AbstractWidget.class)
         .stream()
-        .filter((widget) -> widget.visible && widget.getMessage().getString().equals(message))
+        .filter((widget) -> widget.isVisible() && widget.getMessage().getString().equals(message))
         .findFirst()
         .orElseThrow(() -> new GameTestAssertionException("no " + message + " among " + context.widgets(
             AbstractWidget.class).stream().map((w) -> w.getMessage().getString()).toList()));
@@ -266,9 +267,9 @@ public class PackEditorMigrationsClientTest implements ClientTest {
   private static void selectTab(ClientTestContext context, String title) {
     TabNavigationBar bar = context.widget(TabNavigationBar.class);
     context.runOnClient((mc) -> {
-      List<Tab> tabs = bar.getTabs();
-      for (int i = 0; i < tabs.size(); i++) {
-        if (tabs.get(i).getTabTitle().getString().equals(title)) {
+      List<? extends GuiEventListener> buttons = bar.children();
+      for (int i = 0; i < buttons.size(); i++) {
+        if (((TabButton) buttons.get(i)).getMessage().getString().equals(title)) {
           bar.selectTab(i, false);
           return;
         }

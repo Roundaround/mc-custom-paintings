@@ -4,7 +4,7 @@ import me.roundaround.custompaintings.resource.file.Image;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -32,7 +32,7 @@ public class PackIconWidget extends AbstractWidget {
   }
 
   @Override
-  protected void extractWidgetRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+  protected void extractWidgetRenderState(GuiGraphicsExtractor context) {
     draw(context, this.icon, this.fallback, this.getX(), this.getY(), Math.min(this.getWidth(), this.getHeight()));
   }
 
@@ -46,10 +46,10 @@ public class PackIconWidget extends AbstractWidget {
       float scale = Math.min((float) size / icon.width(), (float) size / icon.height());
       int w = Math.max(1, Math.round(icon.width() * scale));
       int h = Math.max(1, Math.round(icon.height() * scale));
-      context.blit(RenderPipelines.GUI_TEXTURED, EditorTextures.textureId(icon), x + (size - w) / 2,
+      context.blit(GuiPipeline.TEXTURED, EditorTextures.textureId(icon), x + (size - w) / 2,
           y + (size - h) / 2, 0, 0, w, h, icon.width(), icon.height(), icon.width(), icon.height());
     } else {
-      context.blit(RenderPipelines.GUI_TEXTURED, fallback, x, y, 0, 0, size, size, size, size);
+      context.blit(GuiPipeline.TEXTURED, fallback, x, y, 0, 0, size, size, size, size);
     }
   }
 

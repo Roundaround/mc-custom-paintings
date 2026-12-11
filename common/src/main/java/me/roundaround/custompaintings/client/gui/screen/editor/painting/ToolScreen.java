@@ -31,7 +31,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -158,14 +158,14 @@ abstract class ToolScreen extends EditorScreen {
   }
 
   @Override
-  public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-    super.extractBackground(context, mouseX, mouseY, delta);
+  public void extractBackground(GuiGraphicsExtractor context) {
+    super.extractBackground(context);
     if (this.layout == null) {
       return;
     }
-    context.blit(RenderPipelines.GUI_TEXTURED, FlowListWidget.Textures.borderTop(this.minecraft), 0,
+    context.blit(GuiPipeline.TEXTURED, FlowListWidget.Textures.borderTop(this.minecraft), 0,
         this.layout.getHeaderHeight() - 2, 0, 0, this.width, 2, 32, 2);
-    context.blit(RenderPipelines.GUI_TEXTURED, FlowListWidget.Textures.borderBottom(this.minecraft), 0,
+    context.blit(GuiPipeline.TEXTURED, FlowListWidget.Textures.borderBottom(this.minecraft), 0,
         this.height - this.layout.getFooterHeight(), 0, 0, this.width, 2, 32, 2);
   }
 
@@ -319,7 +319,9 @@ abstract class ToolScreen extends EditorScreen {
     }
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor context) {
+      int mouseX = context.mouseX();
+      int mouseY = context.mouseY();
       this.mouseX = mouseX;
       this.mouseY = mouseY;
       ToolScreen.this.drawPreview(context, IntRect.fromWidget(this), mouseX, mouseY);

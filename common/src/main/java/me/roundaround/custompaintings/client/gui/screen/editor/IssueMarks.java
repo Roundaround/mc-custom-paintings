@@ -6,7 +6,7 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
@@ -88,7 +88,7 @@ public final class IssueMarks {
       return;
     }
     Identifier sprite = severity == PackValidator.Severity.ERROR ? ERROR_SPRITE : WARNING_SPRITE;
-    context.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x + SPRITE_OFFSET_X, y + SPRITE_OFFSET_Y, SPRITE_SIZE,
+    context.blitSprite(GuiPipeline.TEXTURED, sprite, x + SPRITE_OFFSET_X, y + SPRITE_OFFSET_Y, SPRITE_SIZE,
         SPRITE_SIZE);
   }
 

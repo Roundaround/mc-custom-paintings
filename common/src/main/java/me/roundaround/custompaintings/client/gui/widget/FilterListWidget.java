@@ -448,7 +448,7 @@ public class FilterListWidget extends ParentElementEntryListWidget<FilterListWid
       if (from == 1 && sign == 1) {
         return 4;
       }
-      return Mth.clamp(from + 4 * sign, 1, 32);
+      return Math.clamp(from + 4 * sign, 1, 32);
     }
   }
 }

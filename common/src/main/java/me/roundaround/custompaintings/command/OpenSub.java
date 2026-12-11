@@ -10,8 +10,8 @@ public class OpenSub {
   }
 
   public static LiteralArgumentBuilder<CommandSourceStack> build() {
-    return Commands.literal("open").requires(CommandSourceStack::isPlayer).executes((context) -> {
-      ServerNetworking.sendOpenMenuPacket(context.getSource().getPlayer());
+    return Commands.literal("open").executes((context) -> {
+      ServerNetworking.sendOpenMenuPacket(context.getSource().getPlayerOrException());
       return 1;
     });
   }

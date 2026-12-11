@@ -58,7 +58,7 @@ public class PaintingSpriteWidget extends SpriteWidget {
   }
 
   @Override
-  protected void extractWidgetRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+  protected void extractWidgetRenderState(GuiGraphicsExtractor context) {
     if (this.border) {
       context.fill(
           this.imageBounds.left() - 1,
@@ -69,7 +69,7 @@ public class PaintingSpriteWidget extends SpriteWidget {
       );
     }
 
-    super.extractWidgetRenderState(context, mouseX, mouseY, delta);
+    super.extractWidgetRenderState(context);
   }
 
   public static Builder builder(PaintingData paintingData) {

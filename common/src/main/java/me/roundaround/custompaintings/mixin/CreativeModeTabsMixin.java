@@ -27,7 +27,6 @@ public class CreativeModeTabsMixin {
   @Inject(method = "generatePresetPaintings", at = @At("RETURN"))
   private static void afterAddPaintings(
       CreativeModeTab.Output entries,
-      HolderLookup.Provider registries,
       HolderLookup.RegistryLookup<PaintingVariant> registryWrapper,
       Predicate<Holder<PaintingVariant>> filter,
       CreativeModeTab.TabVisibility stackVisibility,

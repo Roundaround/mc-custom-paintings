@@ -176,8 +176,8 @@ public class ProblemsScreen extends EditorScreen {
     }
 
     @Override
-    protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-      super.renderContent(context, mouseX, mouseY, delta);
+    protected void renderContent(GuiGraphicsExtractor context) {
+      super.renderContent(context);
       IssueMarks.drawMark(context, this.imageSeverity, this.image.getImageBounds().left(),
           this.image.getImageBounds().top());
     }

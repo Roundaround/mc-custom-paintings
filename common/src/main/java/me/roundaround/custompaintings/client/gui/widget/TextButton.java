@@ -52,8 +52,8 @@ public class TextButton extends AbstractButton {
   }
 
   @Override
-  protected void extractContents(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-    Component text = this.isHoveredOrFocused() && this.active
+  protected void extractContents(GuiGraphicsExtractor context) {
+    Component text = this.isHighlighted() && this.active
         ? this.getMessage().copy().withStyle((style) -> style.withUnderlined(true))
         : this.getMessage();
     int textWidth = this.font.width(text);

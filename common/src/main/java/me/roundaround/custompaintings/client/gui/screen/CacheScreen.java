@@ -175,7 +175,7 @@ public class CacheScreen extends Screen {
       }
 
       @Override
-      protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+      protected void renderContent(GuiGraphicsExtractor context) {
         int x = this.getContentCenterX() - this.textRenderer.width(LOADING_TEXT) / 2;
         int y = this.getContentTop() + (this.getContentHeight() - this.textRenderer.lineHeight) / 2;
         context.text(this.textRenderer, LOADING_TEXT, x, y, GuiUtil.LABEL_COLOR, false);

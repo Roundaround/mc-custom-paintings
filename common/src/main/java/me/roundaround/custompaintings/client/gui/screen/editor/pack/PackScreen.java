@@ -70,7 +70,7 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import me.roundaround.custompaintings.client.gui.screen.editor.EditorConfirmScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -156,9 +156,9 @@ public class PackScreen extends EditorScreen implements PacksLoadedListener {
     this.tabs.add(new MetadataTab(this.minecraft, this.state, this));
     this.tabs.add(new PaintingsTab(this.minecraft, this.state, this));
     this.tabs.add(new MigrationsTab(this.minecraft, this.state, this));
-    this.tabNavigation = MenuTabBar.builder(this.tabManager, this.width)
-        .addTabs(this.tabs.toArray(PackTab[]::new))
-        .build();
+    MenuTabBar.Builder tabBar = MenuTabBar.builder(this.tabManager, this.width);
+    this.tabs.forEach((tab) -> tabBar.addTab(tab.getTabTitle(), tab));
+    this.tabNavigation = tabBar.build();
     this.addRenderableWidget(this.tabNavigation);
 
     this.layout.setFooterHeight(GuiUtil.DEFAULT_HEADER_FOOTER_HEIGHT + STATUS_HEIGHT);
@@ -262,7 +262,7 @@ public class PackScreen extends EditorScreen implements PacksLoadedListener {
     this.saveAsButton.active = !this.saving;
     this.closeButton.active = !this.saving;
     boolean install = this.offerInstall != null;
-    this.afterSaveButton.visible = (install || this.offerReload) && !this.saving;
+    this.afterSaveButton.setVisible((install || this.offerReload) && !this.saving);
     this.afterSaveButton.setTexture(install ? BuiltinIcon.DOWN_13 : BuiltinIcon.ROTATE_13, Constants.MOD_ID);
     Component afterSave = Component.translatable(
         install ? "custompaintings.editor.installToWorlds" : "custompaintings.editor.reload");
@@ -301,10 +301,10 @@ public class PackScreen extends EditorScreen implements PacksLoadedListener {
   }
 
   @Override
-  public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-    super.extractRenderState(context, mouseX, mouseY, deltaTicks);
+  public void extractRenderState(GuiGraphicsExtractor context) {
+    super.extractRenderState(context);
     context.blit(
-        RenderPipelines.GUI_TEXTURED,
+        GuiPipeline.TEXTURED,
         FOOTER_SEPARATOR,
         0,
         this.height - this.layout.getFooterHeight(),
@@ -317,8 +317,8 @@ public class PackScreen extends EditorScreen implements PacksLoadedListener {
   }
 
   @Override
-  public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float a) {
-    super.extractBackground(context, mouseX, mouseY, a);
+  public void extractBackground(GuiGraphicsExtractor context) {
+    super.extractBackground(context);
     if (this.banner != null) {
       int x = this.banner.getX();
       int y = this.banner.getY();
@@ -330,7 +330,7 @@ public class PackScreen extends EditorScreen implements PacksLoadedListener {
   @Override
   protected void extractMenuBackground(GuiGraphicsExtractor context) {
     context.blit(
-        RenderPipelines.GUI_TEXTURED,
+        GuiPipeline.TEXTURED,
         TAB_HEADER_BACKGROUND_TEXTURE,
         0,
         0,

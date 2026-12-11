@@ -67,8 +67,8 @@ public class EditorConfirmScreen extends ConfirmScreen {
   }
 
   @Override
-  public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-    super.extractBackground(graphics, mouseX, mouseY, a);
+  public void extractBackground(GuiGraphicsExtractor graphics) {
+    super.extractBackground(graphics);
     EditorScreen.dimWorld(graphics, this.minecraft, this.width, this.height);
   }
 }

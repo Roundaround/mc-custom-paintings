@@ -15,7 +15,8 @@ import me.roundaround.trove.gametest.ClientTest;
 import me.roundaround.trove.gametest.ClientTestContext;
 import me.roundaround.trove.gametest.GameTestAssertionException;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.tabs.Tab;
+import net.minecraft.client.gui.components.TabButton;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.components.tabs.TabNavigationBar;
 import net.minecraft.client.gui.screens.TitleScreen;
 
@@ -161,9 +162,9 @@ public class PackEditorClientTest implements ClientTest {
   private static void selectTab(ClientTestContext context, String title) {
     TabNavigationBar bar = context.widget(TabNavigationBar.class);
     context.runOnClient((mc) -> {
-      List<Tab> tabs = bar.getTabs();
-      for (int i = 0; i < tabs.size(); i++) {
-        if (tabs.get(i).getTabTitle().getString().equals(title)) {
+      List<? extends GuiEventListener> buttons = bar.children();
+      for (int i = 0; i < buttons.size(); i++) {
+        if (((TabButton) buttons.get(i)).getMessage().getString().equals(title)) {
           bar.selectTab(i, false);
           return;
         }

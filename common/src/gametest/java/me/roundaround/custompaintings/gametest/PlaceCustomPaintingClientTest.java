@@ -148,7 +148,7 @@ public class PlaceCustomPaintingClientTest implements ClientTest {
   }
 
   private static boolean isActiveDone(Button button) {
-    return button.active && button.visible && button.getMessage().getString().equals(CommonComponents.GUI_DONE.getString());
+    return button.active && button.isVisible() && button.getMessage().getString().equals(CommonComponents.GUI_DONE.getString());
   }
 
   private static Painting nearestPainting(List<Painting> paintings) {

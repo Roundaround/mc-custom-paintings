@@ -656,9 +656,9 @@ public class StartScreen extends EditorScreen {
     }
 
     @Override
-    protected void renderContent(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    protected void renderContent(GuiGraphicsExtractor context) {
       PackIconWidget.draw(context, this.pack.icon(), this.getContentLeft(), this.getContentTop(), ICON_SIZE);
-      super.renderContent(context, mouseX, mouseY, delta);
+      super.renderContent(context);
     }
 
     static FlowListWidget.EntryFactory<PackEntry> factory(

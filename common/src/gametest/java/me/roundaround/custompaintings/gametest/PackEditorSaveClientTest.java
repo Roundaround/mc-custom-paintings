@@ -194,7 +194,7 @@ public class PackEditorSaveClientTest implements ClientTest {
   private static <T extends AbstractWidget> List<T> labelled(ClientTestContext context, Class<T> type, String label) {
     return context.widgets(type)
         .stream()
-        .filter((widget) -> widget.active && widget.visible && widget.getMessage().getString().equals(label))
+        .filter((widget) -> widget.active && widget.isVisible() && widget.getMessage().getString().equals(label))
         .toList();
   }
 

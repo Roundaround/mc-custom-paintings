@@ -81,8 +81,7 @@ public class ClientPaintingRegistry extends CustomPaintingRegistry {
   private ClientPaintingRegistry(Minecraft client) {
     this.client = client;
     this.itemManager = ItemManager.getInstance();
-    this.atlas = new TextureAtlas(CUSTOM_PAINTING_TEXTURE_ID);
-    this.client.getTextureManager().register(this.atlas.location(), this.atlas);
+    this.atlas = new TextureAtlas(this.client.getTextureManager(), CUSTOM_PAINTING_TEXTURE_ID);
 
     ClientLifecycle.onStop(() -> {
       if (Minecraft.getInstance() == this.client) {

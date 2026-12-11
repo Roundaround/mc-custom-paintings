@@ -101,7 +101,7 @@ public class PackEditorImportClientTest implements ClientTest {
     check(!widthBox.isActive(), "the Width box is off while the filter is Any");
     CycleButton<?> widthCompare = context.widgets(CycleButton.class)
         .stream()
-        .filter((button) -> button.visible)
+        .filter((button) -> button.isVisible())
         .findFirst()
         .orElseThrow(() -> new GameTestAssertionException("no Width compare button"));
     context.clickAt(widthCompare.getX() + 5, widthCompare.getY() + 5);
@@ -172,7 +172,7 @@ public class PackEditorImportClientTest implements ClientTest {
   private static <T extends AbstractWidget> T labelled(ClientTestContext context, Class<T> type, String label) {
     return context.widgets(type)
         .stream()
-        .filter((widget) -> widget.visible && widget.getMessage().getString().equals(label))
+        .filter((widget) -> widget.isVisible() && widget.getMessage().getString().equals(label))
         .findFirst()
         .orElseThrow(() -> new GameTestAssertionException("no " + type.getSimpleName() + " labelled " + label));
   }

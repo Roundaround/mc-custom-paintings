@@ -195,7 +195,7 @@ public class FrameTab extends PaintingTab {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    protected void extractContents(GuiGraphicsExtractor context) {
       this.extractDefaultSprite(context);
       int[] colors = this.scheme.colors();
       int left = this.getX() + 5;

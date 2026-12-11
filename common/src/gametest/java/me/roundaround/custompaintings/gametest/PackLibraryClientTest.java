@@ -283,7 +283,7 @@ public class PackLibraryClientTest implements ClientTest {
   private static LabelWidget labelContaining(ClientTestContext context, String text) {
     return all(context, LabelWidget.class)
         .stream()
-        .filter((label) -> label.visible && label.getLines().stream().anyMatch((line) -> line.getString().contains(text)))
+        .filter((label) -> label.isVisible() && label.getLines().stream().anyMatch((line) -> line.getString().contains(text)))
         .findFirst()
         .orElse(null);
   }
@@ -291,7 +291,7 @@ public class PackLibraryClientTest implements ClientTest {
   private static AbstractWidget findWidget(ClientTestContext context, String message) {
     return all(context, AbstractWidget.class)
         .stream()
-        .filter((widget) -> widget.visible && widget.getMessage().getString().equals(message))
+        .filter((widget) -> widget.isVisible() && widget.getMessage().getString().equals(message))
         .findFirst()
         .orElse(null);
   }

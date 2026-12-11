@@ -9,8 +9,10 @@ import java.util.concurrent.locks.ReentrantLock;
 import me.roundaround.custompaintings.generated.Constants;
 import me.roundaround.custompaintings.resource.file.Image;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -20,6 +22,7 @@ import net.minecraft.resources.Identifier;
 public final class EditorTextures {
   private static final Lock lock = new ReentrantLock();
   private static final HashMap<Identifier, Integer> refCounts = new HashMap<>();
+  private static final HashMap<Identifier, TextureResources> textures = new HashMap<>();
 
   /** The texture an image draws with; null and empty images draw as the missing texture. */
   public static Identifier textureId(Image image) {
@@ -35,9 +38,11 @@ public final class EditorTextures {
     lock.lock();
     try {
       if (refCounts.merge(key, 1, Integer::sum) == 1) {
-        Minecraft.getInstance()
-            .getTextureManager()
-            .register(key, new DynamicTexture(image::hash, image.toNativeImage()));
+        try (NativeImage nativeImage = image.toNativeImage()) {
+          TextureResources texture = TextureResources.from2dImage(image::hash, nativeImage);
+          Minecraft.getInstance().getTextureManager().registerProvider(key, new ExternalTextureProvider(texture));
+          textures.put(key, texture);
+        }
       }
     } finally {
       lock.unlock();
@@ -56,8 +61,11 @@ public final class EditorTextures {
         return;
       }
       refCounts.remove(key);
-      // TextureManager.release closes the texture.
       Minecraft.getInstance().getTextureManager().release(key);
+      TextureResources texture = textures.remove(key);
+      if (texture != null) {
+        texture.close();
+      }
     } finally {
       lock.unlock();
     }

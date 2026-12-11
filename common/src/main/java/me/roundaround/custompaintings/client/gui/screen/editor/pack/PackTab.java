@@ -40,7 +40,6 @@ public abstract class PackTab implements Tab {
     this.title = title;
   }
 
-  @Override
   public Component getTabTitle() {
     return this.title;
   }
