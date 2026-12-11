@@ -58,14 +58,12 @@ public class MainMenuScreen extends BaseScreen implements PacksLoadedListener {
         .width(BUTTON_WIDTH)
         .build());
 
-    if (editorEnabled()) {
-      this.layout.addBody(Button.builder(Component.translatable("custompaintings.main.editor"), this::navigateEditor)
-          .width(BUTTON_WIDTH)
-          .build());
-      this.layout.addBody(Button.builder(Component.translatable("custompaintings.main.library"), this::navigateLibrary)
-          .width(BUTTON_WIDTH)
-          .build());
-    }
+    this.layout.addBody(Button.builder(Component.translatable("custompaintings.main.editor"), this::navigateEditor)
+        .width(BUTTON_WIDTH)
+        .build());
+    this.layout.addBody(Button.builder(Component.translatable("custompaintings.main.library"), this::navigateLibrary)
+        .width(BUTTON_WIDTH)
+        .build());
 
     this.reloadButton = this.layout.addBody(new LoadingButtonWidget(
         0,
@@ -156,12 +154,6 @@ public class MainMenuScreen extends BaseScreen implements PacksLoadedListener {
 
     this.reloadButton.setLoading(true);
     Util.ioPool().execute(ClientNetworking::sendReloadPacket);
-  }
-
-  // The editor and pack library stay in dev runs until all seven phases ship. Allay's dev run configs
-  // pass -Dfabric.development=true on Fabric and -Dfml.production=false on NeoForge/Forge.
-  public static boolean editorEnabled() {
-    return Boolean.getBoolean("fabric.development") || "false".equals(System.getProperty("fml.production"));
   }
 
   private static boolean hasOps(LocalPlayer player) {

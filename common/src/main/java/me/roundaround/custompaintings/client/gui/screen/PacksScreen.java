@@ -374,7 +374,7 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
 
   /** Library packs show among the inactive packs while editing a world whose folder this game can write to. */
   private boolean showsLibrary() {
-    return this.editMode && MainMenuScreen.editorEnabled();
+    return this.editMode;
   }
 
   private boolean canWriteWorld() {
