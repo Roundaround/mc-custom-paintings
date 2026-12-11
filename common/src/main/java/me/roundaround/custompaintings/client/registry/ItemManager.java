@@ -388,7 +388,7 @@ public final class ItemManager {
         Image.Operation.scale(
             width,
             height,
-            Image.Resampler.combine(0.2f, Image.Resampler.BILINEAR, Image.Resampler.NEAREST_NEIGHBOR_FRAME_PRESERVING)
+            Image.Resampler.combine(0.2f, Image.Resampler.EDGE_WEIGHTED, Image.Resampler.NEAREST_NEIGHBOR_FRAME_PRESERVING)
         ),
         Image.Operation.resize(16, 16),
         Image.Operation.translate(tx, ty),

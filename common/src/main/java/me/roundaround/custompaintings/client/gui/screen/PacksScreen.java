@@ -1,6 +1,12 @@
 package me.roundaround.custompaintings.client.gui.screen;
 
 import me.roundaround.custompaintings.CustomPaintingsMod;
+import me.roundaround.custompaintings.client.gui.screen.editor.EditorConfirmScreen;
+import me.roundaround.custompaintings.client.gui.screen.editor.EditorTextures;
+import me.roundaround.custompaintings.client.gui.screen.editor.EditorToasts;
+import me.roundaround.custompaintings.client.gui.screen.editor.IssueMarks;
+import me.roundaround.custompaintings.client.gui.screen.editor.LibraryScreen;
+import me.roundaround.custompaintings.client.gui.screen.editor.PackIconWidget;
 import me.roundaround.custompaintings.client.gui.widget.LoadingButtonWidget;
 import me.roundaround.custompaintings.client.gui.widget.SpriteWidget;
 import me.roundaround.custompaintings.client.gui.widget.VersionStamp;
@@ -9,8 +15,10 @@ import me.roundaround.custompaintings.client.registry.ClientPaintingRegistry;
 import me.roundaround.custompaintings.client.toast.CustomSystemToasts;
 import me.roundaround.custompaintings.entity.decoration.painting.PackData;
 import me.roundaround.custompaintings.generated.Constants;
-import me.roundaround.custompaintings.resource.PackIcons;
 import me.roundaround.custompaintings.resource.ResourceUtil;
+import me.roundaround.custompaintings.resource.file.PackWriter;
+import me.roundaround.custompaintings.resource.library.PackInstaller;
+import me.roundaround.custompaintings.resource.library.PackLibrary;
 import me.roundaround.custompaintings.util.StringUtil;
 import me.roundaround.trove.client.gui.layout.FillerWidget;
 import me.roundaround.trove.client.gui.layout.linear.LinearLayoutWidget;
@@ -19,7 +27,10 @@ import me.roundaround.trove.client.gui.util.Alignment;
 import me.roundaround.trove.client.gui.util.Axis;
 import me.roundaround.trove.client.gui.util.GuiUtil;
 import me.roundaround.trove.client.gui.util.Spacing;
+import me.roundaround.trove.client.gui.icon.BuiltinIcon;
+import me.roundaround.trove.client.gui.scaffold.ScreenParent;
 import me.roundaround.trove.client.gui.widget.FlowListWidget;
+import me.roundaround.trove.client.gui.widget.IconButtonWidget;
 import me.roundaround.trove.client.gui.widget.NarratableEntryListWidget;
 import me.roundaround.trove.client.gui.widget.drawable.DrawableWidget;
 import me.roundaround.trove.client.gui.widget.drawable.LabelWidget;
@@ -28,6 +39,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.layouts.LayoutElement;
@@ -42,6 +54,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.CommonColors;
 import net.minecraft.util.Util;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -50,7 +63,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 public class PacksScreen extends Screen implements PacksLoadedListener {
@@ -60,7 +77,10 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
   private static final Component LIST_ACTIVE = Component.translatable("custompaintings.packs.active");
   private static final int BUTTON_HEIGHT = Button.DEFAULT_HEIGHT;
   private static final int BUTTON_WIDTH = Button.SMALL_WIDTH;
+  private static final int LIBRARY_BUTTON_WIDTH = 110;
   private static final int LIST_WIDTH = 200;
+  private static final int HEADING_COLOR = 0xFFFFD65A;
+  private static final int MUTED_COLOR = 0xFFBDBDBD;
   private static final Identifier SELECT_TEXTURE = Identifier.withDefaultNamespace("transferable_list/select");
   private static final Identifier SELECT_HIGHLIGHTED_TEXTURE = Identifier.withDefaultNamespace(
       "transferable_list/select_highlighted");
@@ -76,9 +96,18 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
   private final HashSet<String> toActivate = new HashSet<>();
   private final HashSet<String> toDeactivate = new HashSet<>();
 
+  private final EditorTextures.Holder icons = new EditorTextures.Holder();
+
   private PackList inactiveList;
   private PackList activeList;
   private LoadingButtonWidget reloadButton;
+  /** Library packs and how this world's copies compare with them; null while being read. */
+  private @Nullable List<LibraryState> library;
+  private boolean busy = false;
+  private int scans = 0;
+
+  private record LibraryState(PackLibrary.LibraryPack pack, PackInstaller.Comparison comparison) {
+  }
 
   public PacksScreen(Screen parent, boolean editMode) {
     super(editMode ? TITLE_MANAGE : TITLE_VIEW);
@@ -87,16 +116,31 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
   }
 
   @Override
+  public void added() {
+    super.added();
+    this.holdIcons();
+    this.scanLibrary();
+  }
+
+  @Override
+  public void removed() {
+    super.removed();
+    this.icons.close();
+  }
+
+  @Override
   protected void init() {
     this.resetPacks();
 
     boolean inSinglePlayer = this.minecraft.isLocalServer();
+    boolean showLibrary = this.showsLibrary();
+    int footerWidth = showLibrary ? LIBRARY_BUTTON_WIDTH : BUTTON_WIDTH;
 
     this.layout.addHeader(this.font, this.title);
     if (inSinglePlayer) {
       this.layout.addHeader(
           this.font,
-          Component.translatable("custompaintings.packs.drop").withStyle(ChatFormatting.GRAY)
+          Component.translatable("custompaintings.packs.drop")
       );
     }
 
@@ -131,10 +175,21 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
           }
       );
 
+      this.inactiveList.setExtras(this::extrasFor, this::appendLibrary);
+      this.activeList.setExtras(this::extrasFor, (list) -> {
+      });
+
+      if (showLibrary) {
+        this.layout.addFooter(Button.builder(Component.translatable("custompaintings.main.library"),
+            (b) -> this.minecraft.setScreen(new LibraryScreen(new ScreenParent(this), this.minecraft)))
+            .width(footerWidth)
+            .build());
+      }
+
       this.reloadButton = this.layout.addFooter(new LoadingButtonWidget(
           0,
           0,
-          BUTTON_WIDTH,
+          footerWidth,
           BUTTON_HEIGHT,
           Component.nullToEmpty("Reload Packs"),
           (b) -> this.reloadPacks()
@@ -143,7 +198,7 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
       Button openDirButton = this.layout.addFooter(Button.builder(
           Component.translatable("custompaintings.packs.open"),
           (b) -> this.openPackDir()
-      ).width(BUTTON_WIDTH).build());
+      ).width(footerWidth).build());
       if (!inSinglePlayer) {
         openDirButton.active = false;
         openDirButton.setTooltip(Tooltip.create(Component.translatable("custompaintings.packs.open.notInWorld")));
@@ -152,7 +207,7 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
       this.activeList = this.layout.addBody(new PackList(this.minecraft, this.layout, LIST_ACTIVE, this.activePacks));
     }
 
-    this.layout.addFooter(Button.builder(CommonComponents.GUI_DONE, (b) -> this.onClose()).width(BUTTON_WIDTH).build());
+    this.layout.addFooter(Button.builder(CommonComponents.GUI_DONE, (b) -> this.onClose()).width(footerWidth).build());
 
     VersionStamp.create(this.font, this.layout);
 
@@ -232,6 +287,7 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
       this.reloadButton.setLoading(false);
     }
     this.resetPacks();
+    this.scanLibrary();
   }
 
   @Override
@@ -316,6 +372,230 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
     Util.getPlatform().openUri(path.toUri());
   }
 
+  /** Library packs show among the inactive packs while editing a world whose folder this game can write to. */
+  private boolean showsLibrary() {
+    return this.editMode && MainMenuScreen.editorEnabled();
+  }
+
+  private boolean canWriteWorld() {
+    return this.minecraft.isLocalServer() && PathAccessor.get().getPerWorldModDir(Constants.MOD_ID) != null;
+  }
+
+  private void scanLibrary() {
+    if (!this.showsLibrary() || !this.canWriteWorld()) {
+      return;
+    }
+    int scan = ++this.scans;
+    Path worldDir = PathAccessor.get().getPerWorldModDir(Constants.MOD_ID);
+    CompletableFuture.supplyAsync(() -> {
+      ArrayList<LibraryState> states = new ArrayList<>();
+      for (PackLibrary.LibraryPack pack : PackLibrary.scan(PackLibrary.dir())) {
+        if (pack.legacy() || pack.id().isBlank()) {
+          continue;
+        }
+        try {
+          states.add(new LibraryState(pack, PackInstaller.compare(pack.path(), pack.id(), worldDir)));
+        } catch (Exception e) {
+          CustomPaintingsMod.LOGGER.warn("Couldn't compare library pack {} with this world's copy", pack.path(), e);
+        }
+      }
+      return states;
+    }, Util.ioPool()).whenCompleteAsync((states, error) -> {
+      if (scan != this.scans) {
+        return;
+      }
+      if (error != null) {
+        CustomPaintingsMod.LOGGER.warn("Couldn't read the pack library", error);
+      }
+      this.library = error != null ? List.of() : states;
+      this.holdIcons();
+      this.refreshLists();
+    }, this.minecraft);
+  }
+
+  private void holdIcons() {
+    if (this.library != null) {
+      this.icons.hold(this.library.stream()
+          .map((state) -> state.pack().meta().icon())
+          .filter((icon) -> icon != null)
+          .toList());
+    }
+  }
+
+  private void refreshLists() {
+    if (this.inactiveList != null) {
+      this.inactiveList.refresh();
+    }
+    if (this.activeList != null) {
+      this.activeList.refresh();
+    }
+  }
+
+  private void appendLibrary(PackList list) {
+    if (!this.showsLibrary()) {
+      return;
+    }
+    if (!this.canWriteWorld()) {
+      list.addText(Component.translatable("custompaintings.packs.library"), true);
+      list.addText(Component.translatable("custompaintings.packs.library.server").withColor(MUTED_COLOR), false);
+      return;
+    }
+    if (this.library == null) {
+      list.addText(Component.translatable("custompaintings.packs.library"), true);
+      list.addText(Component.translatable("custompaintings.library.reading").withColor(MUTED_COLOR), false);
+      return;
+    }
+    List<PackLibrary.LibraryPack> notInstalled = this.library.stream()
+        .filter((state) -> state.comparison().state() == PackInstaller.State.NOT_INSTALLED)
+        .map(LibraryState::pack)
+        .toList();
+    if (notInstalled.isEmpty()) {
+      return;
+    }
+    list.addText(Component.translatable("custompaintings.packs.library"), true);
+    notInstalled.forEach((pack) -> list.addLibraryPack(pack, () -> this.installFromLibrary(pack, false)));
+  }
+
+  private Extras extrasFor(PackData pack, boolean active) {
+    if (!this.showsLibrary() || !this.canWriteWorld()) {
+      return Extras.NONE;
+    }
+    ArrayList<AbstractWidget> actions = new ArrayList<>();
+    Component status = null;
+    LibraryState state = this.library == null
+        ? null
+        : this.library.stream().filter((s) -> s.pack().id().equals(pack.id())).findFirst().orElse(null);
+    if (state != null && state.comparison().state() == PackInstaller.State.SOURCE_NEWER) {
+      status = Component.translatable("custompaintings.packs.library.newer").withColor(IssueMarks.WARNING_COLOR);
+      actions.add(this.rowButton(BuiltinIcon.DOWN_18, "custompaintings.packs.library.update",
+          () -> this.confirmUpdate(state)));
+    } else if (state != null && state.comparison().state() == PackInstaller.State.COPY_NEWER) {
+      status = Component.translatable("custompaintings.packs.library.older").withColor(IssueMarks.WARNING_COLOR);
+      actions.add(this.rowButton(BuiltinIcon.UP_18, "custompaintings.packs.library.save",
+          () -> this.confirmSaveToLibrary(pack, state)));
+    }
+    if (!active) {
+      actions.add(this.rowButton(BuiltinIcon.CANCEL_18, "custompaintings.packs.delete", () -> this.confirmDelete(pack)));
+    }
+    return new Extras(status, actions);
+  }
+
+  private IconButtonWidget rowButton(BuiltinIcon icon, String key, Runnable onPress) {
+    return IconButtonWidget.builder(icon, Constants.MOD_ID)
+        .vanillaSize()
+        .messageAndTooltip(Component.translatable(key))
+        .onPress((button) -> {
+          if (!this.busy) {
+            onPress.run();
+          }
+        })
+        .build();
+  }
+
+  private void installFromLibrary(PackLibrary.LibraryPack pack, boolean update) {
+    this.copyThenReload(pack.path(), PathAccessor.get().getPerWorldModDir(Constants.MOD_ID), true,
+        () -> EditorToasts.installed(this.minecraft, pack.name(), 1, update));
+  }
+
+  private void confirmUpdate(LibraryState state) {
+    int dropped = state.comparison().dropped();
+    if (dropped == 0) {
+      this.installFromLibrary(state.pack(), true);
+      return;
+    }
+    this.minecraft.setScreen(new EditorConfirmScreen(
+        (confirmed) -> {
+          this.minecraft.setScreen(this);
+          if (confirmed) {
+            this.installFromLibrary(state.pack(), true);
+          }
+        },
+        Component.translatable("custompaintings.packs.library.update.title", state.pack().name()),
+        dropped == 1
+            ? Component.translatable("custompaintings.library.install.dropped.one")
+            : Component.translatable("custompaintings.library.install.dropped", dropped),
+        Component.translatable("custompaintings.packs.library.update.confirm"),
+        CommonComponents.GUI_CANCEL));
+  }
+
+  private void confirmSaveToLibrary(PackData pack, LibraryState state) {
+    Path copy = state.comparison().copy();
+    if (copy == null) {
+      return;
+    }
+    this.minecraft.setScreen(new EditorConfirmScreen(
+        (confirmed) -> {
+          this.minecraft.setScreen(this);
+          if (confirmed) {
+            this.copyThenReload(copy, PackLibrary.dir(), false,
+                () -> EditorToasts.savedToLibrary(this.minecraft, pack.name()));
+          }
+        },
+        Component.translatable("custompaintings.packs.library.save.title", pack.name()),
+        Component.translatable("custompaintings.packs.library.save.body", state.pack().fileName()),
+        Component.translatable("custompaintings.packs.library.save.confirm"),
+        CommonComponents.GUI_CANCEL));
+  }
+
+  /** Copies a pack into {@code dir}, then reloads this world's packs when it was copied into them. */
+  private void copyThenReload(Path source, Path dir, boolean intoWorld, Runnable onCopied) {
+    this.busy = true;
+    CompletableFuture.runAsync(() -> {
+      try {
+        PackInstaller.place(source, dir);
+      } catch (IOException e) {
+        throw new CompletionException(e);
+      }
+    }, Util.ioPool()).whenCompleteAsync((ignored, error) -> {
+      this.busy = false;
+      if (error != null) {
+        CustomPaintingsMod.LOGGER.warn("Couldn't copy {} into {}", source, dir, error);
+        CustomSystemToasts.addPackCopyFailure(this.minecraft, dir.toString());
+      } else {
+        onCopied.run();
+      }
+      if (intoWorld && error == null) {
+        this.reloadPacks();
+      } else {
+        this.scanLibrary();
+      }
+    }, this.minecraft);
+  }
+
+  private void confirmDelete(PackData pack) {
+    this.minecraft.setScreen(new EditorConfirmScreen(
+        (confirmed) -> {
+          this.minecraft.setScreen(this);
+          if (confirmed) {
+            this.delete(pack);
+          }
+        },
+        Component.translatable("custompaintings.packs.delete.title", pack.name()),
+        Component.translatable("custompaintings.packs.delete.body"),
+        Component.translatable("custompaintings.library.delete.confirm"),
+        CommonComponents.GUI_CANCEL));
+  }
+
+  private void delete(PackData pack) {
+    Path worldDir = PathAccessor.get().getPerWorldModDir(Constants.MOD_ID);
+    this.busy = true;
+    CompletableFuture.runAsync(() -> {
+      try {
+        for (Path path : PackInstaller.findById(worldDir, pack.id())) {
+          PackWriter.delete(path);
+        }
+      } catch (IOException e) {
+        throw new CompletionException(e);
+      }
+    }, Util.ioPool()).whenCompleteAsync((ignored, error) -> {
+      this.busy = false;
+      if (error != null) {
+        CustomPaintingsMod.LOGGER.warn("Couldn't delete pack {} from this world", pack.id(), error);
+      }
+      this.reloadPacks();
+    }, this.minecraft);
+  }
+
   private void ensurePacksDirExists(Path path) {
     try {
       if (Files.notExists(path)) {
@@ -326,12 +606,20 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
     }
   }
 
+  /** Extra text and buttons a world pack's row shows, from how it compares with the library. */
+  private record Extras(@Nullable Component status, List<AbstractWidget> actions) {
+    static final Extras NONE = new Extras(null, List.of());
+  }
+
   private static class PackList extends NarratableEntryListWidget<PackList.Entry> {
     private final Component title;
     private final Identifier buttonTexture;
     private final Identifier highlightedButtonTexture;
     private final Consumer<PackData> transferAction;
     private final ArrayList<PackData> packs = new ArrayList<>();
+    private BiFunction<PackData, Boolean, Extras> extras = (pack, active) -> Extras.NONE;
+    private Consumer<PackList> appendix = (list) -> {
+    };
 
     public PackList(
         Minecraft client,
@@ -387,6 +675,13 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
       super.renderEntries(context, mouseX, mouseY, delta);
     }
 
+    /** Rows the screen adds per pack, and after the packs; both are asked again on every refresh. */
+    public void setExtras(BiFunction<PackData, Boolean, Extras> extras, Consumer<PackList> appendix) {
+      this.extras = extras;
+      this.appendix = appendix;
+      this.init();
+    }
+
     public void setPacks(Collection<PackData> packs) {
       this.packs.clear();
       this.packs.addAll(packs);
@@ -397,18 +692,47 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
       this.init();
     }
 
+    public void addText(Component text, boolean heading) {
+      this.addEntry(TextEntry.factory(this.client.font, text, heading));
+    }
+
+    public void addLibraryPack(PackLibrary.LibraryPack pack, Runnable install) {
+      Font font = this.client.font;
+      int paintings = pack.pack().paintings().size();
+      List<Component> lines = List.of(
+          Component.literal(pack.name()),
+          Component.literal(pack.fileName()).withStyle(ChatFormatting.GRAY),
+          Component.translatable(paintings == 1 ? "custompaintings.packs.library.notInstalled.one"
+              : "custompaintings.packs.library.notInstalled", paintings));
+      this.addEntry(PackEntry.factory(font, Component.literal(pack.name()),
+          () -> new PackIconWidget(pack.meta().icon(), PackEntry.PACK_ICON_SIZE), lines, this.buttonTexture,
+          this.highlightedButtonTexture, install, List.of()));
+    }
+
     private void init() {
       this.clearEntries();
 
+      boolean active = this.buttonTexture == null || this.buttonTexture.equals(UNSELECT_TEXTURE);
       for (PackData pack : this.packs) {
+        Extras extras = this.extras.apply(pack, active);
+        List<Component> lines = List.of(
+            Component.nullToEmpty(pack.name()),
+            Component.literal(pack.id()).withStyle(ChatFormatting.GRAY),
+            Component.translatable("custompaintings.packs.paintings", pack.paintings().size()),
+            extras.status() != null ? extras.status() : Component.nullToEmpty(StringUtil.formatBytes(pack.fileSize())));
+        Runnable transfer = this.transferAction == null ? null : () -> this.transferAction.accept(pack);
         this.addEntry(PackEntry.factory(
             this.client.font,
-            pack,
+            Component.nullToEmpty(pack.name()),
+            () -> SpriteWidget.create(ClientPaintingRegistry.getInstance().getPackIcon(pack.id())),
+            lines,
             this.buttonTexture,
             this.highlightedButtonTexture,
-            this.transferAction
+            transfer,
+            extras.actions()
         ));
       }
+      this.appendix.accept(this);
 
       this.arrangeElements();
     }
@@ -419,15 +743,66 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
       }
     }
 
+    /** A heading or a note between packs; it can't be selected. */
+    private static class TextEntry extends Entry {
+      private final Component text;
+
+      protected TextEntry(int index, int left, int top, int width, Font font, Component text, boolean heading) {
+        super(index, left, top, width, heading ? font.lineHeight : lines(font, text, width) * font.lineHeight);
+        this.text = text;
+        LabelWidget label = LabelWidget.builder(font, heading ? text.copy().withColor(HEADING_COLOR) : text)
+            .alignTextLeft()
+            .alignTextCenterY()
+            .overflowBehavior(heading ? LabelWidget.OverflowBehavior.SCROLL : LabelWidget.OverflowBehavior.WRAP)
+            .hideBackground()
+            .showShadow()
+            .build();
+        this.addLayout(LinearLayoutWidget.horizontal(), (self) -> {
+          self.setPositionAndDimensions(this.getContentLeft(), this.getContentTop(), this.getContentWidth(),
+              this.getContentHeight());
+          label.setSize(self.getWidth(), self.getHeight());
+        }).add(label);
+        this.addDrawable(label);
+      }
+
+      private static int lines(Font font, Component text, int width) {
+        int contentWidth = width - DEFAULT_MARGIN.left() - DEFAULT_MARGIN.right();
+        return Math.max(1, font.split(text, Math.max(1, contentWidth)).size());
+      }
+
+      public static FlowListWidget.EntryFactory<TextEntry> factory(Font font, Component text, boolean heading) {
+        return (index, left, top, width) -> new TextEntry(index, left, top, width, font, text, heading);
+      }
+
+      @Override
+      public Component getNarration() {
+        return this.text;
+      }
+
+      @Override
+      public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
+        return false;
+      }
+
+      @Override
+      protected void renderHoverBackground(GuiGraphicsExtractor context) {
+      }
+
+      @Override
+      protected void renderHoverHighlight(GuiGraphicsExtractor context) {
+      }
+    }
+
     private static class PackEntry extends Entry {
       private static final int HEIGHT = 40;
       private static final int PACK_ICON_SIZE = 32;
 
-      private final PackData pack;
+      private final Component narration;
       private final Identifier buttonTexture;
       private final Identifier highlightedButtonTexture;
-      private final Consumer<PackData> transferAction;
-      private final SpriteWidget icon;
+      private final Runnable transferAction;
+      private final List<AbstractWidget> actions;
+      private final AbstractWidget icon;
       private final DrawableWidget button;
 
       protected PackEntry(
@@ -436,17 +811,21 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
           int top,
           int width,
           Font textRenderer,
-          PackData pack,
+          Component narration,
+          Supplier<AbstractWidget> icon,
+          List<Component> lines,
           Identifier buttonTexture,
           Identifier highlightedButtonTexture,
-          Consumer<PackData> transferAction
+          Runnable transferAction,
+          List<AbstractWidget> actions
       ) {
         super(index, left, top, width, HEIGHT);
 
-        this.pack = pack;
+        this.narration = narration;
         this.buttonTexture = buttonTexture;
         this.highlightedButtonTexture = highlightedButtonTexture;
         this.transferAction = transferAction;
+        this.actions = actions;
 
         LinearLayoutWidget layout = this.addLayout(
             LinearLayoutWidget.horizontal().spacing(GuiUtil.PADDING).defaultOffAxisContentAlign(Alignment.CENTER),
@@ -460,51 +839,23 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
             }
         );
 
-        this.icon = layout.add(
-            SpriteWidget.create(ClientPaintingRegistry.getInstance().getSprite(PackIcons.customId(pack.id()))),
-            (parent, self) -> {
-              self.setSize(PACK_ICON_SIZE, PACK_ICON_SIZE);
-            }
-        );
+        this.icon = layout.add(icon.get(), (parent, self) -> {
+          self.setSize(PACK_ICON_SIZE, PACK_ICON_SIZE);
+        });
 
         layout.add(FillerWidget.empty());
 
         LinearLayoutWidget textSection = LinearLayoutWidget.vertical().spacing(GuiUtil.PADDING / 2);
-        textSection.add(
-            LabelWidget.builder(textRenderer, Component.nullToEmpty(pack.name()))
-                .alignTextLeft()
-                .overflowBehavior(LabelWidget.OverflowBehavior.SCROLL)
-                .hideBackground()
-                .showShadow()
-                .build(), (parent, self) -> self.setWidth(parent.getWidth())
-        );
-        textSection.add(
-            LabelWidget.builder(textRenderer, Component.literal(pack.id()).withStyle(ChatFormatting.GRAY))
-                .alignTextLeft()
-                .overflowBehavior(LabelWidget.OverflowBehavior.SCROLL)
-                .hideBackground()
-                .showShadow()
-                .build(), (parent, self) -> self.setWidth(parent.getWidth())
-        );
-        textSection.add(
-            LabelWidget.builder(
-                    textRenderer,
-                    Component.translatable("custompaintings.packs.paintings", pack.paintings().size())
-                )
-                .alignTextLeft()
-                .overflowBehavior(LabelWidget.OverflowBehavior.SCROLL)
-                .hideBackground()
-                .showShadow()
-                .build(), (parent, self) -> self.setWidth(parent.getWidth())
-        );
-        textSection.add(
-            LabelWidget.builder(textRenderer, Component.nullToEmpty(StringUtil.formatBytes(pack.fileSize())))
-                .alignTextLeft()
-                .overflowBehavior(LabelWidget.OverflowBehavior.SCROLL)
-                .hideBackground()
-                .showShadow()
-                .build(), (parent, self) -> self.setWidth(parent.getWidth())
-        );
+        for (Component line : lines) {
+          textSection.add(
+              LabelWidget.builder(textRenderer, line)
+                  .alignTextLeft()
+                  .overflowBehavior(LabelWidget.OverflowBehavior.SCROLL)
+                  .hideBackground()
+                  .showShadow()
+                  .build(), (parent, self) -> self.setWidth(parent.getWidth())
+          );
+        }
         layout.add(
             textSection, (parent, self) -> {
               int textSectionWidth = this.getContentWidth();
@@ -517,6 +868,7 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
               self.setWidth(textSectionWidth);
             }
         );
+        actions.forEach(layout::add);
 
         layout.visitWidgets(this::addDrawable);
 
@@ -553,7 +905,7 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
 
           @Override
           public void onClick(@NotNull MouseButtonEvent click, boolean doubled) {
-            PackEntry.this.transferAction.accept(PackEntry.this.pack);
+            PackEntry.this.transferAction.run();
           }
 
           // Trove's drawables never take the mouse; this one is the row's select arrow, so it must.
@@ -572,10 +924,13 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
 
       public static FlowListWidget.EntryFactory<PackEntry> factory(
           Font textRenderer,
-          PackData pack,
+          Component narration,
+          Supplier<AbstractWidget> icon,
+          List<Component> lines,
           Identifier buttonTexture,
           Identifier highlightedButtonTexture,
-          Consumer<PackData> transferAction
+          Runnable transferAction,
+          List<AbstractWidget> actions
       ) {
         return (index, left, top, width) -> new PackEntry(
             index,
@@ -583,16 +938,19 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
             top,
             width,
             textRenderer,
-            pack,
+            narration,
+            icon,
+            lines,
             buttonTexture,
             highlightedButtonTexture,
-            transferAction
+            transferAction,
+            actions
         );
       }
 
       @Override
       public Component getNarration() {
-        return Component.nullToEmpty(this.pack.name());
+        return this.narration;
       }
 
       @Override
@@ -603,8 +961,15 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
         }
       }
 
+      // The row's own buttons aren't children the list knows about, so clicks reach them from here.
       @Override
       public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
+        for (AbstractWidget action : this.actions) {
+          if (action.isMouseOver(click.x(), click.y())) {
+            action.mouseClicked(click, doubled);
+            return true;
+          }
+        }
         if (this.button != null) {
           this.button.mouseClicked(click, doubled);
         }
