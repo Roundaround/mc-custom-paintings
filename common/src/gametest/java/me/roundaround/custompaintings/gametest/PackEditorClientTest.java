@@ -31,7 +31,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 /**
- * Walks the (dev-only) pack editor: drop a pack folder onto the start screen, visit each tab, open the
+ * Walks the pack editor: drop a pack folder onto the start screen, visit each tab, open the
  * image editor for a painting and for a painting whose PNG is missing from the pack, reorder, and
  * close. Guards three regressions: opening a painting with no image crashed the client; every return
  * from the painting screen left the previous pack screen's subscriptions on the shared state; and

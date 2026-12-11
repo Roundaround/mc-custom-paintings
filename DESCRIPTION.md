@@ -72,6 +72,31 @@ will take care of copying the files over and should automatically refresh the li
 ![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/3_0_0/manage-packs.png)
 ![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/3_0_0/drop-pack.png)
 
+## The Pack Editor
+
+You don't need to write a pack by hand: the mod has a pack editor built in. Open the mod's main menu (see below) and
+choose **Pack Editor** to make a new pack or open one you already have, whether it's in this world, your pack library,
+your recent packs, or any folder or .zip on your computer.
+
+- Add paintings by browsing for PNG images or dragging them onto the game window. An import review sets each one's ID,
+  name and size and checks that the image fits.
+- Set each painting's name, artist and size in blocks, and see at a glance which paintings have a problem.
+- Touch up images with Crop, Scale, Invert, Rotate and Flip, or replace them outright. Every change can be undone,
+  changed or removed later.
+- Put a frame around a painting, in a preset color scheme, the painting's own colors, or a vanilla painting's frame.
+- Rename or remove paintings without breaking the ones already on your walls: the editor offers a migration that
+  moves placed paintings over. A large pack can be split into smaller ones the same way.
+- Save as a folder or a .zip, straight into the world you're in, your pack library, or anywhere else. A Save check
+  lists anything that needs fixing first.
+
+## The pack library
+
+Packs you want in more than one world can live in your pack library, the `paintingpacks` folder in your game folder
+(next to `resourcepacks`). Open it with the main menu's **Pack Library** button to add packs by dragging them onto the
+window, edit them, or install them into any of your single player worlds. In a single player world's Manage Painting
+Packs screen, library packs show up ready to install, a world's older copy of a library pack can be updated, and the
+world's own packs can be saved to the library.
+
 ## Creative inventory
 
 Similar to vanilla paintings, all your custom paintings will show up in the creative inventory under functional blocks. The item models are all generated dynamically at runtime based on your supplied texture and painting dimensions to give a surprisingly high quality approximation of the painting! Heavily inspired by [Vanilla Tweaks' "Unique Painting Items" resource pack](https://vanillatweaks.net/picker/resource-packs/#category-utility). This functionality is toggleable via the config and config menu client side.
@@ -118,9 +143,7 @@ on a single player world, simply copy the pack into the `custompaintings` folder
 <details>
 <summary><b>Migrating from pre-3.0.0 resource packs</b></summary>
 
-If you are a user of Custom Paintings before the 3.0.0 change to server-driven custom format painting packs (i.e. you still have resource pack style painting packs), the easiest way to migrate to the new version is to simply install the new version of the mod and join your world! Then if you open the mod main menu (either through Mod Menu if you have it installed or via a keybinding - see the section below about the mod's main menu for more information) and navigate to the 'Convert Legacy Packs' screen. You should see your resource pack style painting packs listed there, and you can click to migrate each one into the new format directly installed on the current world!
-
-If you want to convert them quickly for multiple worlds at once or for servers, uncheck the toggle at the top (or access the same screen when not connected to a world) to output the converted packs to a generic temp directory and click the "Open Output Folder" to view them in your PC's file browser!
+If you are a user of Custom Paintings before the 3.0.0 change to server-driven custom format painting packs (i.e. you still have resource pack style painting packs), the easiest way to migrate to the new version is to simply install the new version of the mod and open the Pack Editor from the mod main menu (either through Mod Menu if you have it installed or via a keybinding - see the section below about the mod's main menu for more information). Its start screen lets you know when it finds legacy packs in your `resourcepacks` folder and takes you to its Legacy packs page, where you can open each one in the editor to review and fix it before saving, or convert it as is with Quick convert. Converted packs go into the world you're in, or into your pack library when you're not in a world, unless you pick another folder.
 
 </details>
 
@@ -129,7 +152,8 @@ If you want to convert them quickly for multiple worlds at once or for servers, 
 
 ### Pack format
 
-The custom paintings for this mod are powered by painting packs. To create a painting pack for the mod, create a folder
+The custom paintings for this mod are powered by painting packs. The easiest way to make one is the in-game Pack Editor
+(see above). To create a painting pack by hand instead, create a folder
 for it somewhere on your computer and give it a helpful name, like "Scott's Custom Paintings". Inside that folder,
 create another folder called "images" and copy all of your painting images inside. Make sure they are all PNG image
 files. If you have a different format, you can convert it using an online file converter (find one using your favorite
@@ -202,8 +226,8 @@ show the resource pack's filename.
 painting's id should correspond to the image's filename (without the '.png').
 
 `migrations`: `List[Migration]` - The automatic migrations associated with this pack. It is not likely you'll want to
-create one of these by hand, but the standalone painting pack editor _(coming soon)_ can generate them for you when you
-split large packs into multiple smaller ones.
+create one of these by hand, but the Pack Editor makes them for you when you rename or remove saved paintings, or split
+a large pack into smaller ones.
 
 #### Painting properties
 
@@ -344,10 +368,8 @@ directly.
 
 ### Converting old (pre-3.0.0) packs to the new format
 
-If you already have painting packs for a previous version of the mod that used a resource-pack system, the mod can help
-you migrate the packs to the new format and even directly add them into your world.
-
-![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/3_0_0/manage-legacy.png)
+If you already have painting packs for a previous version of the mod that used a resource-pack system, the Pack Editor's
+Legacy packs page converts them to the new format and adds them to your world or your pack library.
 
 <details>
 <summary><b>Uninstalling this mod, and data integrity</b></summary>
