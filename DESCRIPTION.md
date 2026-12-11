@@ -69,7 +69,7 @@ You can also add a pack to a world by open the mod's main menu (see below), navi
 dragging the pack zip file or folder onto your game window, similar to how you would do it with resource packs. The mod
 will take care of copying the files over and should automatically refresh the list for you to let you know it worked!
 
-![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/3_0_0/manage-packs.png)
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/manage-packs-installed.png)
 ![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/3_0_0/drop-pack.png)
 
 ## The Pack Editor
@@ -78,16 +78,45 @@ You don't need to write a pack by hand: the mod has a pack editor built in. Open
 choose **Pack Editor** to make a new pack or open one you already have, whether it's in this world, your pack library,
 your recent packs, or any folder or .zip on your computer.
 
-- Add paintings by browsing for PNG images or dragging them onto the game window. An import review sets each one's ID,
-  name and size and checks that the image fits.
-- Set each painting's name, artist and size in blocks, and see at a glance which paintings have a problem.
-- Touch up images with Crop, Scale, Invert, Rotate and Flip, or replace them outright. Every change can be undone,
-  changed or removed later.
-- Put a frame around a painting, in a preset color scheme, the painting's own colors, or a vanilla painting's frame.
-- Rename or remove paintings without breaking the ones already on your walls: the editor offers a migration that
-  moves placed paintings over. A large pack can be split into smaller ones the same way.
-- Save as a folder or a .zip, straight into the world you're in, your pack library, or anywhere else. A Save check
-  lists anything that needs fixing first.
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-start.png)
+
+A pack opens in three tabs: the pack's own details, its paintings, and its migrations.
+
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-pack.png)
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-paintings.png)
+
+Add paintings by browsing for PNG images or dragging them onto the game window. An import review sets each one's ID,
+name and size and checks that the image fits.
+
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-import.png)
+
+Set each painting's name, artist and size in blocks, and see at a glance which paintings have a problem.
+
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-details.png)
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-paintings-problem.png)
+
+Touch up images with Crop, Scale, Invert, Rotate and Flip, or replace them outright. Every change can be undone,
+changed or removed later.
+
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-image.png)
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-crop.png)
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-scale.png)
+
+Put a frame around a painting, in a preset color scheme, the painting's own colors, or a vanilla painting's frame.
+
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-frame.png)
+
+Rename or remove paintings without breaking the ones already on your walls: the editor offers a migration that moves
+placed paintings over. A large pack can be split into smaller ones the same way.
+
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-migration.png)
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-split.png)
+
+Save as a folder or a .zip, straight into the world you're in, your pack library, or anywhere else. A Save check lists
+anything that needs fixing first.
+
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-save-as.png)
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-save-check.png)
 
 ## The pack library
 
@@ -96,6 +125,10 @@ Packs you want in more than one world can live in your pack library, the `painti
 window, edit them, or install them into any of your single player worlds. In a single player world's Manage Painting
 Packs screen, library packs show up ready to install, a world's older copy of a library pack can be updated, and the
 world's own packs can be saved to the library.
+
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/library.png)
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/install-to-world.png)
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/manage-packs-library.png)
 
 ## Creative inventory
 
@@ -144,6 +177,9 @@ on a single player world, simply copy the pack into the `custompaintings` folder
 <summary><b>Migrating from pre-3.0.0 resource packs</b></summary>
 
 If you are a user of Custom Paintings before the 3.0.0 change to server-driven custom format painting packs (i.e. you still have resource pack style painting packs), the easiest way to migrate to the new version is to simply install the new version of the mod and open the Pack Editor from the mod main menu (either through Mod Menu if you have it installed or via a keybinding - see the section below about the mod's main menu for more information). Its start screen lets you know when it finds legacy packs in your `resourcepacks` folder and takes you to its Legacy packs page, where you can open each one in the editor to review and fix it before saving, or convert it as is with Quick convert. Converted packs go into the world you're in, or into your pack library when you're not in a world, unless you pick another folder.
+
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-legacy.png)
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-legacy-open.png)
 
 </details>
 
@@ -265,7 +301,7 @@ will open the Custom Paintings main menu on key press.
 Both of these options will open up the mod's main menu with buttons to navigate to all the configuration, management,
 and utilities you need for working with the Custom Paintings mod!
 
-![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/3_0_0/mainmenu.png)
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/mainmenu.png)
 
 <details>
 <summary><b>Every configuration option</b></summary>
@@ -364,12 +400,14 @@ ability to enable and disable packs without having to mess with the files.
 On single player worlds, you'll also have the ability to drag and drop packs onto the game to add them to the world
 directly.
 
-![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/3_0_0/manage-packs.png)
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/manage-packs-installed.png)
 
 ### Converting old (pre-3.0.0) packs to the new format
 
 If you already have painting packs for a previous version of the mod that used a resource-pack system, the Pack Editor's
 Legacy packs page converts them to the new format and adds them to your world or your pack library.
+
+![](https://raw.githubusercontent.com/Roundaround/mc-custom-paintings/refs/heads/main/assets/screenshots/4_1_0/editor-legacy.png)
 
 <details>
 <summary><b>Uninstalling this mod, and data integrity</b></summary>
