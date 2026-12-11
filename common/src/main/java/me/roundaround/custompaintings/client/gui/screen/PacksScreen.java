@@ -558,6 +558,13 @@ public class PacksScreen extends Screen implements PacksLoadedListener {
             PackEntry.this.transferAction.accept(PackEntry.this.pack);
           }
 
+          // Trove's drawables never take the mouse; this one is the row's select arrow, so it must.
+          @Override
+          public boolean isMouseOver(double mouseX, double mouseY) {
+            return this.visible && mouseX >= this.getX() && mouseY >= this.getY() && mouseX < this.getRight()
+                && mouseY < this.getBottom();
+          }
+
           @Override
           protected boolean isValidClickButton(MouseButtonInfo input) {
             return input.button() == InputConstants.MOUSE_BUTTON_LEFT;
