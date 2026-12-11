@@ -1,5 +1,9 @@
 package me.roundaround.custompaintings.resource.file;
 
+import org.jetbrains.annotations.Nullable;
+
+import com.google.gson.JsonObject;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -13,9 +17,23 @@ public record Pack(Integer format,
     String description,
     String sourceLegacyPack,
     List<Painting> paintings,
-    List<Migration> migrations) {
+    List<Migration> migrations,
+    Integer targetScale,
+    boolean project,
+    @Nullable JsonObject edits) {
   public Pack(String id, String name, String description, List<Painting> paintings, List<Migration> migrations) {
-    this(-1, id, name, description, null, paintings, migrations);
+    this(-1, id, name, description, null, paintings, migrations, null, false, null);
+  }
+
+  public Pack(
+      Integer format,
+      String id,
+      String name,
+      String description,
+      String sourceLegacyPack,
+      List<Painting> paintings,
+      List<Migration> migrations) {
+    this(format, id, name, description, sourceLegacyPack, paintings, migrations, null, false, null);
   }
 
   public PackData toData(FileUid fileUid, boolean disabled) {

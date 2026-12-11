@@ -6,6 +6,8 @@ import me.roundaround.trove.config.manage.ModConfigImpl;
 import me.roundaround.trove.config.manage.store.GameScopedFileStore;
 import me.roundaround.trove.config.option.BooleanConfigOption;
 import me.roundaround.trove.config.option.IntConfigOption;
+import me.roundaround.trove.config.option.StringConfigOption;
+import me.roundaround.trove.config.option.StringListConfigOption;
 
 public class CustomPaintingsConfig extends ModConfigImpl implements GameScopedFileStore {
   private static CustomPaintingsConfig instance = null;
@@ -24,6 +26,8 @@ public class CustomPaintingsConfig extends ModConfigImpl implements GameScopedFi
   public BooleanConfigOption silenceAllConvertPrompts;
   public BooleanConfigOption renderArtworkOnItems;
   public BooleanConfigOption renderVanillaArtworkOnItems;
+  public StringListConfigOption editorRecentPacks;
+  public StringConfigOption editorLastFolder;
 
   private CustomPaintingsConfig() {
     super(Constants.MOD_ID, "game");
@@ -74,6 +78,18 @@ public class CustomPaintingsConfig extends ModConfigImpl implements GameScopedFi
             "renderVanillaArtworkOnItems"))
         .setComment("Render the artwork on vanilla painting items")
         .setDefaultValue(true)
+        .build()).clientOnly().commit();
+
+    this.editorRecentPacks = this.buildRegistration(StringListConfigOption.builder(ConfigPath.of(
+            "editorRecentPacks"))
+        .setComment("Packs recently opened or saved in the pack editor")
+        .hideFromConfigScreen()
+        .build()).clientOnly().commit();
+
+    this.editorLastFolder = this.buildRegistration(StringConfigOption.builder(ConfigPath.of("editorLastFolder"))
+        .setComment("Folder the pack editor's file dialogs last used")
+        .setDefaultValue("")
+        .hideFromConfigScreen()
         .build()).clientOnly().commit();
   }
 }

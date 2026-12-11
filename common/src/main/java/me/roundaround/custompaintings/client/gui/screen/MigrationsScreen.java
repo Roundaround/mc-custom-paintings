@@ -7,7 +7,6 @@ import me.roundaround.custompaintings.client.network.ClientNetworking;
 import me.roundaround.custompaintings.client.registry.ClientPaintingRegistry;
 import me.roundaround.custompaintings.entity.decoration.painting.MigrationData;
 import me.roundaround.custompaintings.entity.decoration.painting.PackData;
-import me.roundaround.custompaintings.resource.PackIcons;
 import me.roundaround.custompaintings.util.CustomId;
 import me.roundaround.trove.client.gui.layout.FillerWidget;
 import me.roundaround.trove.client.gui.layout.linear.LinearLayoutWidget;
@@ -217,8 +216,8 @@ public class MigrationsScreen extends Screen {
         );
 
         layout.add(
-            SpriteWidget.create(ClientPaintingRegistry.getInstance()
-                .getSprite(PackIcons.customId(migration.id().pack()))), (parent, self) -> {
+            SpriteWidget.create(ClientPaintingRegistry.getInstance().getPackIcon(migration.id().pack())),
+            (parent, self) -> {
               self.setSize(PACK_ICON_SIZE, PACK_ICON_SIZE);
             }
         );

@@ -165,7 +165,7 @@ public record Image(int[] pixels, int width, int height, String hash) {
     return hashless.toImage();
   }
 
-  public Image apply(Iterable<Operation> operations) {
+  public Image apply(Iterable<? extends Operation> operations) {
     Hashless hashless = Hashless.fromImage(this);
     for (Operation operation : operations) {
       hashless = operation.apply(hashless);
@@ -421,8 +421,8 @@ public record Image(int[] pixels, int width, int height, String hash) {
         int targetHeight,
         int x,
         int y) -> {
-      int sourceX = Math.round(x * (source.width / (float) targetWidth));
-      int sourceY = Math.round(y * (source.height / (float) targetHeight));
+      int sourceX = Math.min(source.width - 1, (int) ((x + 0.5) * source.width / targetWidth));
+      int sourceY = Math.min(source.height - 1, (int) ((y + 0.5) * source.height / targetHeight));
       return source.pixels[getIndex(source.height, sourceX, sourceY)];
     };
 
@@ -447,7 +447,89 @@ public record Image(int[] pixels, int width, int height, String hash) {
       return source.pixels[getIndex(source.height, ix, iy)];
     };
 
+    /**
+     * The area-weighted average of the source pixels a target pixel covers, with colour weighted by
+     * alpha so transparent pixels don't darken edges. Shrinks photos cleanly and enlarges by whole
+     * factors exactly.
+     */
+    public static final Resampler BOX = (
+        Hashless source,
+        int targetWidth,
+        int targetHeight,
+        int x,
+        int y) -> {
+      double scaleX = source.width / (double) targetWidth;
+      double scaleY = source.height / (double) targetHeight;
+      double x0 = x * scaleX;
+      double x1 = x0 + scaleX;
+      double y0 = y * scaleY;
+      double y1 = y0 + scaleY;
+
+      double alpha = 0;
+      double red = 0;
+      double green = 0;
+      double blue = 0;
+      double area = 0;
+      for (int sx = (int) Math.floor(x0); sx < Math.min(source.width, (int) Math.ceil(x1)); sx++) {
+        double wx = Math.min(sx + 1, x1) - Math.max(sx, x0);
+        if (wx <= 0) {
+          continue;
+        }
+        for (int sy = (int) Math.floor(y0); sy < Math.min(source.height, (int) Math.ceil(y1)); sy++) {
+          double wy = Math.min(sy + 1, y1) - Math.max(sy, y0);
+          if (wy <= 0) {
+            continue;
+          }
+          int argb = source.pixels[getIndex(source.height, sx, sy)];
+          double weight = wx * wy;
+          double a = ((argb >>> 24) & 0xFF) * weight;
+          alpha += a;
+          red += ((argb >> 16) & 0xFF) * a;
+          green += ((argb >> 8) & 0xFF) * a;
+          blue += (argb & 0xFF) * a;
+          area += weight;
+        }
+      }
+      if (area == 0 || alpha == 0) {
+        return 0;
+      }
+      int outAlpha = Math.clamp(Math.round(alpha / area), 0, 255);
+      int outRed = Math.clamp(Math.round(red / alpha), 0, 255);
+      int outGreen = Math.clamp(Math.round(green / alpha), 0, 255);
+      int outBlue = Math.clamp(Math.round(blue / alpha), 0, 255);
+      return (outAlpha << 24) | (outRed << 16) | (outGreen << 8) | outBlue;
+    };
+
+    /**
+     * Interpolates the 2 × 2 source pixels around each target pixel's centre, on premultiplied alpha.
+     * Edges repeat the outermost pixels.
+     */
     public static final Resampler BILINEAR = (
+        Hashless source,
+        int targetWidth,
+        int targetHeight,
+        int x,
+        int y) -> {
+      double sx = Math.clamp((x + 0.5) * source.width / targetWidth - 0.5, 0, source.width - 1);
+      double sy = Math.clamp((y + 0.5) * source.height / targetHeight - 0.5, 0, source.height - 1);
+      int x0 = (int) sx;
+      int y0 = (int) sy;
+      int x1 = Math.min(x0 + 1, source.width - 1);
+      int y1 = Math.min(y0 + 1, source.height - 1);
+      double fx = sx - x0;
+      double fy = sy - y0;
+      return blend(
+          source.pixels[getIndex(source.height, x0, y0)], (1 - fx) * (1 - fy),
+          source.pixels[getIndex(source.height, x1, y0)], fx * (1 - fy),
+          source.pixels[getIndex(source.height, x0, y1)], (1 - fx) * fy,
+          source.pixels[getIndex(source.height, x1, y1)], fx * fy);
+    };
+
+    /**
+     * Item icons only: averages a window whose rim counts most, so a painting's frame colour carries into
+     * the icon's border pixels. Not a bilinear filter, and not offered in the editor.
+     */
+    public static final Resampler EDGE_WEIGHTED = (
         Hashless source,
         int targetWidth,
         int targetHeight,
@@ -476,6 +558,96 @@ public record Image(int[] pixels, int width, int height, String hash) {
       return Color.weightedAverage(samples).getARGB();
     };
 
+    /** The weighted average of up to four ARGB colours on premultiplied alpha; weights sum to 1. */
+    static int blend(int c0, double w0, int c1, double w1, int c2, double w2, int c3, double w3) {
+      double a0 = (c0 >>> 24) * w0;
+      double a1 = (c1 >>> 24) * w1;
+      double a2 = (c2 >>> 24) * w2;
+      double a3 = (c3 >>> 24) * w3;
+      double alpha = a0 + a1 + a2 + a3;
+      double red = ((c0 >> 16) & 0xFF) * a0 + ((c1 >> 16) & 0xFF) * a1 + ((c2 >> 16) & 0xFF) * a2
+          + ((c3 >> 16) & 0xFF) * a3;
+      double green = ((c0 >> 8) & 0xFF) * a0 + ((c1 >> 8) & 0xFF) * a1 + ((c2 >> 8) & 0xFF) * a2
+          + ((c3 >> 8) & 0xFF) * a3;
+      double blue = (c0 & 0xFF) * a0 + (c1 & 0xFF) * a1 + (c2 & 0xFF) * a2 + (c3 & 0xFF) * a3;
+      if (alpha <= 0) {
+        return 0;
+      }
+      int outAlpha = Math.clamp(Math.round(alpha), 0, 255);
+      int outRed = Math.clamp(Math.round(red / alpha), 0, 255);
+      int outGreen = Math.clamp(Math.round(green / alpha), 0, 255);
+      int outBlue = Math.clamp(Math.round(blue / alpha), 0, 255);
+      return (outAlpha << 24) | (outRed << 16) | (outGreen << 8) | outBlue;
+    }
+
+    /**
+     * Shrinks by halving with {@link #BOX} until the next halving would pass the target, then blends
+     * bilinear samples of the two levels either side of the scale factor. Enlarging is plain bilinear.
+     */
+    static Hashless trilinear(Hashless source, int targetWidth, int targetHeight) {
+      return trilinear(source, targetWidth, targetHeight, 0, 0, targetWidth, targetHeight);
+    }
+
+    /** The part of {@link #trilinear(Hashless, int, int)}'s result at {@code x0, y0}, {@code width × height}. */
+    static Hashless trilinear(
+        Hashless source,
+        int targetWidth,
+        int targetHeight,
+        int x0,
+        int y0,
+        int width,
+        int height) {
+      double factor = Math.max(source.width / (double) targetWidth, source.height / (double) targetHeight);
+      if (factor <= 1) {
+        return resampleWindow(source, targetWidth, targetHeight, x0, y0, width, height, BILINEAR);
+      }
+      double level = Math.log(factor) / Math.log(2);
+      int lower = (int) Math.floor(level + 1e-9);
+      double t = Math.max(0, level - lower);
+
+      Hashless near = source;
+      for (int i = 0; i < lower; i++) {
+        near = halve(near);
+      }
+      Hashless a = resampleWindow(near, targetWidth, targetHeight, x0, y0, width, height, BILINEAR);
+      if (t < 1e-9 || (near.width == 1 && near.height == 1)) {
+        return a;
+      }
+      Hashless b = resampleWindow(halve(near), targetWidth, targetHeight, x0, y0, width, height, BILINEAR);
+      int[] pixels = new int[a.pixels.length];
+      for (int i = 0; i < pixels.length; i++) {
+        pixels[i] = blend(a.pixels[i], 1 - t, b.pixels[i], t, 0, 0, 0, 0);
+      }
+      return new Hashless(pixels, width, height);
+    }
+
+    private static Hashless halve(Hashless source) {
+      return resampleAll(source, Math.max(1, (source.width + 1) / 2), Math.max(1, (source.height + 1) / 2), BOX);
+    }
+
+    static Hashless resampleAll(Hashless source, int width, int height, Resampler resampler) {
+      return resampleWindow(source, width, height, 0, 0, width, height, resampler);
+    }
+
+    /** Only the part of a {@code targetWidth × targetHeight} result at {@code x0, y0}. */
+    static Hashless resampleWindow(
+        Hashless source,
+        int targetWidth,
+        int targetHeight,
+        int x0,
+        int y0,
+        int width,
+        int height,
+        Resampler resampler) {
+      int[] pixels = new int[width * height];
+      for (int x = 0; x < width; x++) {
+        for (int y = 0; y < height; y++) {
+          pixels[getIndex(height, x, y)] = resampler.resample(source, targetWidth, targetHeight, x0 + x, y0 + y);
+        }
+      }
+      return new Hashless(pixels, width, height);
+    }
+
     public static Resampler combine(float topWeight, Resampler top, Resampler bottom) {
       return (source, targetWidth, targetHeight, x, y) -> {
         Color topColor = Color.fromARGB(top.resample(source, targetWidth, targetHeight, x, y));
@@ -502,26 +674,7 @@ public record Image(int[] pixels, int width, int height, String hash) {
     Hashless apply(Hashless image);
 
     static Operation invert() {
-      return new Operation() {
-        @Override
-        public Component getName() {
-          // TODO: i18n
-          return Component.nullToEmpty("Invert");
-        }
-
-        @Override
-        public Hashless apply(Hashless source) {
-          int[] pixels = new int[source.pixels.length];
-          for (int i = 0; i < source.pixels.length; i++) {
-            pixels[i] = source.pixels[i] ^ 0x00FFFFFF;
-          }
-          return new Hashless(pixels, source.width, source.height);
-        }
-      };
-    }
-
-    static Operation scale(int width, int height) {
-      return scale(width, height, Resampler.BILINEAR);
+      return new EditOperation.Invert();
     }
 
     static Operation scale(int width, int height, Resampler resampler) {
@@ -533,13 +686,7 @@ public record Image(int[] pixels, int width, int height, String hash) {
 
         @Override
         public Hashless apply(Hashless source) {
-          int[] pixels = new int[width * height];
-          for (int x = 0; x < width; x++) {
-            for (int y = 0; y < height; y++) {
-              pixels[getIndex(height, x, y)] = resampler.resample(source, width, height, x, y);
-            }
-          }
-          return new Hashless(pixels, width, height);
+          return Resampler.resampleAll(source, width, height, resampler);
         }
       };
     }

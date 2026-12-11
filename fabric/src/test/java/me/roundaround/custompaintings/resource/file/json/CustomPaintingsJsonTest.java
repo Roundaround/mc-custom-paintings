@@ -150,4 +150,38 @@ public class CustomPaintingsJsonTest extends BaseMinecraftTest {
         1, "mypack", "My Pack", null, null, List.of(new Painting("bad:id", null, null, null, null)), List.of());
     assertThrows(InvalidIdException.class, invalid::validateIds);
   }
+
+  @Test
+  void targetScaleRoundTripsUnderEditor() {
+    CustomPaintingsJson pack = new CustomPaintingsJson(1, "mypack", "My Pack", null, null, List.of(), List.of(), 2);
+    String json = CustomPaintingsMod.GSON.toJson(pack, CustomPaintingsJson.class);
+
+    assertTrue(json.contains("\"editor\""), json);
+    assertEquals(2, parse(json).targetScale());
+  }
+
+  @Test
+  void defaultTargetScaleIsNotWritten() {
+    CustomPaintingsJson pack = new CustomPaintingsJson(1, "mypack", "My Pack", null, null, List.of(), List.of(), 1);
+    String json = CustomPaintingsMod.GSON.toJson(pack, CustomPaintingsJson.class);
+
+    assertFalse(json.contains("editor"), json);
+    assertNull(parse(json).targetScale());
+  }
+
+  @Test
+  void readsTheTauriTargetScaleButPrefersTheEditorOne() {
+    assertEquals(3, parse("{ \"id\": \"p\", \"target_scale\": 3, \"paintings\": [] }").targetScale());
+    assertEquals(4, parse(
+        "{ \"id\": \"p\", \"target_scale\": 3, \"editor\": { \"targetScale\": 4 }, \"paintings\": [] }")
+        .targetScale());
+  }
+
+  @Test
+  void quotesAreNotEscapedAsUnicode() {
+    CustomPaintingsJson pack = new CustomPaintingsJson(1, "p", "Da Vinci's <Paintings>", null, null, List.of(), List.of());
+    String json = CustomPaintingsMod.GSON.toJson(pack, CustomPaintingsJson.class);
+
+    assertTrue(json.contains("Da Vinci's <Paintings>"), json);
+  }
 }

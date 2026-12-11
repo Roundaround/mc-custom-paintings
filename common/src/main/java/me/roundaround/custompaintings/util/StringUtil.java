@@ -14,6 +14,16 @@ public class StringUtil {
   private StringUtil() {
   }
 
+  /** Whether {@code text} is a whole number from {@code min} to {@code max}. */
+  public static boolean inRange(String text, int min, int max) {
+    try {
+      int value = Integer.parseInt(text);
+      return value >= min && value <= max;
+    } catch (NumberFormatException e) {
+      return false;
+    }
+  }
+
   public static String formatBytes(long bytes) {
     if (bytes >= TB / 2) {
       return String.format("%s TB", formatToTwoDecimals(bytes / TB));

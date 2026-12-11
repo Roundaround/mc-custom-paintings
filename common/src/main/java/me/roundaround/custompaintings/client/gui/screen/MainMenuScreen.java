@@ -1,5 +1,7 @@
 package me.roundaround.custompaintings.client.gui.screen;
 
+import me.roundaround.custompaintings.client.gui.screen.editor.LibraryScreen;
+import me.roundaround.custompaintings.client.gui.screen.editor.StartScreen;
 import me.roundaround.custompaintings.client.gui.widget.LoadingButtonWidget;
 import me.roundaround.custompaintings.client.gui.widget.VersionStamp;
 import me.roundaround.custompaintings.client.network.ClientNetworking;
@@ -56,6 +58,15 @@ public class MainMenuScreen extends BaseScreen implements PacksLoadedListener {
         .width(BUTTON_WIDTH)
         .build());
 
+    if (editorEnabled()) {
+      this.layout.addBody(Button.builder(Component.translatable("custompaintings.main.editor"), this::navigateEditor)
+          .width(BUTTON_WIDTH)
+          .build());
+      this.layout.addBody(Button.builder(Component.translatable("custompaintings.main.library"), this::navigateLibrary)
+          .width(BUTTON_WIDTH)
+          .build());
+    }
+
     this.reloadButton = this.layout.addBody(new LoadingButtonWidget(
         0,
         0,
@@ -68,11 +79,6 @@ public class MainMenuScreen extends BaseScreen implements PacksLoadedListener {
     Button migrationsButton = this.layout.addBody(Button.builder(
         Component.translatable("custompaintings.main.migrate"),
         this::navigateMigrate
-    ).width(BUTTON_WIDTH).build());
-
-    Button legacyButton = this.layout.addBody(Button.builder(
-        Component.translatable("custompaintings.main.legacy"),
-        this::navigateConvert
     ).width(BUTTON_WIDTH).build());
 
     if (!inWorld) {
@@ -90,11 +96,6 @@ public class MainMenuScreen extends BaseScreen implements PacksLoadedListener {
 
       this.reloadButton.active = false;
       this.reloadButton.setTooltip(Tooltip.create(Component.translatable("custompaintings.main.reload.notOp")));
-    }
-
-    if (inWorld && !inSinglePlayer) {
-      legacyButton.active = false;
-      legacyButton.setTooltip(Tooltip.create(Component.translatable("custompaintings.main.legacy.multiplayer")));
     }
 
     this.layout.addFooter(Button.builder(CommonComponents.GUI_DONE, (b) -> this.onClose()).width(BUTTON_WIDTH).build());
@@ -136,12 +137,12 @@ public class MainMenuScreen extends BaseScreen implements PacksLoadedListener {
     this.minecraft.gui.setScreen(new PacksScreen(this, inSinglePlayer || hasOps));
   }
 
-  private void navigateConvert(Button button) {
-    if (this.minecraft.level != null && !this.minecraft.isLocalServer()) {
-      return;
-    }
+  private void navigateEditor(Button button) {
+    this.minecraft.gui.setScreen(new StartScreen(new ScreenParent(this), this.minecraft));
+  }
 
-    this.minecraft.gui.setScreen(new LegacyConvertScreen(this.minecraft, this));
+  private void navigateLibrary(Button button) {
+    this.minecraft.gui.setScreen(new LibraryScreen(new ScreenParent(this), this.minecraft));
   }
 
   private void navigateMigrate(Button button) {
@@ -155,6 +156,12 @@ public class MainMenuScreen extends BaseScreen implements PacksLoadedListener {
 
     this.reloadButton.setLoading(true);
     Util.ioPool().execute(ClientNetworking::sendReloadPacket);
+  }
+
+  // The editor and pack library stay in dev runs until all seven phases ship. Allay's dev run configs
+  // pass -Dfabric.development=true on Fabric and -Dfml.production=false on NeoForge/Forge.
+  public static boolean editorEnabled() {
+    return Boolean.getBoolean("fabric.development") || "false".equals(System.getProperty("fml.production"));
   }
 
   private static boolean hasOps(LocalPlayer player) {

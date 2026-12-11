@@ -177,6 +177,10 @@ public class ServerPaintingRegistry extends CustomPaintingRegistry {
         int value = 0;
       };
       directoryStream.forEach((path) -> {
+        if (!PackReader.isPackCandidate(path)) {
+          return;
+        }
+
         Metadata meta = PackReader.readMetadata(path);
         if (meta == null) {
           erroredOrSkipped.value++;

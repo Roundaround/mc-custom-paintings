@@ -4,7 +4,11 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.jetbrains.annotations.Nullable;
+
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.JsonWriter;
@@ -21,7 +25,41 @@ public record CustomPaintingsJson(
     String description,
     String sourceLegacyPack,
     List<Painting> paintings,
-    List<Migration> migrations) {
+    List<Migration> migrations,
+    Integer targetScale,
+    boolean project,
+    @Nullable JsonObject edits) {
+  /** The editor's own setting, written only when it isn't the default of 1. */
+  public static final int DEFAULT_TARGET_SCALE = 1;
+
+  /**
+   * {@code project}: the editor keeps project information in this pack, each edited painting's
+   * {@code edits} (by ID) and its image from before them under {@code editor/originals/}. Only the
+   * editor reads either.
+   */
+  public CustomPaintingsJson(
+      int format,
+      String id,
+      String name,
+      String description,
+      String sourceLegacyPack,
+      List<Painting> paintings,
+      List<Migration> migrations,
+      Integer targetScale) {
+    this(format, id, name, description, sourceLegacyPack, paintings, migrations, targetScale, false, null);
+  }
+
+  public CustomPaintingsJson(
+      int format,
+      String id,
+      String name,
+      String description,
+      String sourceLegacyPack,
+      List<Painting> paintings,
+      List<Migration> migrations) {
+    this(format, id, name, description, sourceLegacyPack, paintings, migrations, null, false, null);
+  }
+
   public void validateIds() throws InvalidIdException {
     CustomId.validatePart(this.id, "pack");
 
@@ -44,6 +82,7 @@ public record CustomPaintingsJson(
         Painting.class);
     private final com.google.gson.TypeAdapter<Migration> migrationAdapter = gson.getAdapter(
         Migration.class);
+    private final com.google.gson.TypeAdapter<JsonElement> elementAdapter = gson.getAdapter(JsonElement.class);
 
     @Override
     public void write(JsonWriter out, CustomPaintingsJson value) throws IOException {
@@ -86,6 +125,25 @@ public record CustomPaintingsJson(
         out.endArray();
       }
 
+      boolean writeScale = value.targetScale() != null && value.targetScale() != DEFAULT_TARGET_SCALE;
+      if (writeScale || value.project()) {
+        out.name("editor");
+        out.beginObject();
+        if (writeScale) {
+          out.name("targetScale");
+          out.value(value.targetScale());
+        }
+        if (value.project()) {
+          out.name("project");
+          out.value(true);
+          if (value.edits() != null && !value.edits().isEmpty()) {
+            out.name("edits");
+            this.elementAdapter.write(out, value.edits());
+          }
+        }
+        out.endObject();
+      }
+
       out.endObject();
     }
 
@@ -98,6 +156,11 @@ public record CustomPaintingsJson(
       String legacyPackId = null;
       ArrayList<Painting> paintings = new ArrayList<>();
       ArrayList<Migration> migrations = new ArrayList<>();
+      Integer editorTargetScale = null;
+      boolean project = false;
+      JsonObject edits = null;
+      // The Tauri editor wrote this at the top level.
+      Integer tauriTargetScale = null;
 
       in.beginObject();
       while (in.hasNext()) {
@@ -151,6 +214,47 @@ public record CustomPaintingsJson(
               in.endArray();
             }
             break;
+          case "editor":
+            if (in.peek() != JsonToken.BEGIN_OBJECT) {
+              in.skipValue();
+            } else {
+              in.beginObject();
+              while (in.hasNext()) {
+                switch (in.nextName()) {
+                  case "targetScale" -> {
+                    if (in.peek() == JsonToken.NUMBER) {
+                      editorTargetScale = in.nextInt();
+                    } else {
+                      in.skipValue();
+                    }
+                  }
+                  case "project" -> {
+                    if (in.peek() == JsonToken.BOOLEAN) {
+                      project = in.nextBoolean();
+                    } else {
+                      in.skipValue();
+                    }
+                  }
+                  case "edits" -> {
+                    if (in.peek() == JsonToken.BEGIN_OBJECT) {
+                      edits = this.elementAdapter.read(in).getAsJsonObject();
+                    } else {
+                      in.skipValue();
+                    }
+                  }
+                  default -> in.skipValue();
+                }
+              }
+              in.endObject();
+            }
+            break;
+          case "target_scale":
+            if (in.peek() == JsonToken.NUMBER) {
+              tauriTargetScale = in.nextInt();
+            } else {
+              in.skipValue();
+            }
+            break;
           default:
             in.skipValue();
         }
@@ -164,7 +268,10 @@ public record CustomPaintingsJson(
           description,
           legacyPackId,
           List.copyOf(paintings),
-          List.copyOf(migrations));
+          List.copyOf(migrations),
+          editorTargetScale != null ? editorTargetScale : tauriTargetScale,
+          project,
+          edits);
     }
   }
 }
